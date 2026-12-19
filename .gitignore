@@ -1,0 +1,7 @@
+# Private notes (README, log): never online.
+_context/
+
+# Local tool settings and Mac clutter.
+.claude/
+.playwright-cli/
+.DS_Store
