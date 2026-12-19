@@ -1,101 +1,95 @@
-"""Draw the app icon (a blue shield with a white star, on black) as PNG files.
+"""Draw the app icon (a football inside a blue ring, on black) as PNG files.
 
-These are the icons your phone shows on the home screen. Uses only Python's
-built-in modules (no installs): it works out the colour of every pixel and
-writes the PNG file format by hand. Same approach as the Rep gym app.
+These are the icons your phone shows on the home screen. The script writes the
+design as an SVG file (img/icons/icon.svg, the "master"), then uses two tools
+built into macOS to turn it into PNGs: qlmanage (Quick Look) draws it, sips
+resizes it. Nothing to install.
 
 Run it from the project folder after changing the colours or shapes:
     python3 tools/make_icons.py
 
-Output: img/icons/icon-180.png (iPhone), icon-192.png and icon-512.png (others).
-Everything stays inside the middle 80% so phones that crop icons never cut it off.
+Output: img/icons/icon.svg, icon-180.png (iPhone), icon-192.png and icon-512.png.
+The ring stays inside the middle 80%, so phones that crop icons never cut it off.
 """
 
 import math
-import struct
-import zlib
+import shutil
+import subprocess
+import tempfile
 from pathlib import Path
 
 OUT = Path(__file__).resolve().parent.parent / "img" / "icons"
 
-BACKGROUND = (0, 0, 0)      # black, --bg in css/style.css
-SHIELD = (0, 112, 209)      # blue, --blue (#0070d1)
-STAR = (255, 255, 255)      # white star
+BACKGROUND = "#000000"  # --bg in css/style.css
+RING = "#0070d1"        # --blue
+BALL = "#ffffff"
+PATCH = "#111111"       # the ball's black patches and seams
 SIZES = [180, 192, 512]
-SAMPLES = 4                 # 4 x 4 samples per pixel = smooth edges
+
+# Everything is measured on a 100 x 100 square.
+CENTRE = 50
+BALL_R = 29
+RING_R = 37
 
 
-def bezier(p0, p1, p2, steps=24):
-    """Points along a curve from p0 to p2, bent towards p1."""
-    return [((1 - t) ** 2 * p0[0] + 2 * (1 - t) * t * p1[0] + t * t * p2[0],
-             (1 - t) ** 2 * p0[1] + 2 * (1 - t) * t * p1[1] + t * t * p2[1])
-            for t in (i / steps for i in range(1, steps + 1))]
+def pentagon(cx, cy, r, turn=-90):
+    """The 5 corners of a pentagon, as SVG "x,y" pairs. `turn` points the first corner."""
+    return " ".join(f"{cx + r * math.cos(math.radians(turn + 72 * k)):.1f},"
+                    f"{cy + r * math.sin(math.radians(turn + 72 * k)):.1f}" for k in range(5))
 
 
-# The shield outline as a list of points (0 to 1 across the icon).
-SHIELD_POINTS = (
-    [(0.50, 0.13), (0.81, 0.22), (0.81, 0.47)]
-    + bezier((0.81, 0.47), (0.79, 0.76), (0.50, 0.88))
-    + bezier((0.50, 0.88), (0.21, 0.76), (0.19, 0.47))
-    + [(0.19, 0.22)]
-)
-
-# A five-pointed star in the middle of the shield.
-STAR_POINTS = []
-for i in range(10):
-    angle = -math.pi / 2 + i * math.pi / 5
-    radius = 0.19 if i % 2 == 0 else 0.078
-    STAR_POINTS.append((0.50 + radius * math.cos(angle), 0.485 + radius * math.sin(angle)))
+def at(r, degrees):
+    """The point `r` away from the centre, in direction `degrees` (0 = right, -90 = up)."""
+    return (CENTRE + r * math.cos(math.radians(degrees)), CENTRE + r * math.sin(math.radians(degrees)))
 
 
-def inside(x, y, points):
-    """Is (x, y) inside the shape? (Count how many edges a line to the right crosses.)"""
-    crossings = 0
-    for (x1, y1), (x2, y2) in zip(points, points[1:] + points[:1]):
-        if (y1 > y) != (y2 > y) and x < x1 + (y - y1) * (x2 - x1) / (y2 - y1):
-            crossings += 1
-    return crossings % 2 == 1
+def line(a, b):
+    return f'<line x1="{a[0]:.1f}" y1="{a[1]:.1f}" x2="{b[0]:.1f}" y2="{b[1]:.1f}"/>'
 
 
-def colour_at(x, y):
-    if inside(x, y, STAR_POINTS):
-        return STAR
-    if inside(x, y, SHIELD_POINTS):
-        return SHIELD
-    return BACKGROUND
+def football():
+    """A classic football: one pentagon in the middle, five around the edge, seams between."""
+    R = BALL_R
+    parts = [f'<polygon points="{pentagon(CENTRE, CENTRE, R * 0.34)}"/>']
+    for k in range(5):
+        a = -90 + 72 * k          # towards a corner of the middle pentagon
+        b = a + 36                # halfway to the next corner
+        edge = at(R * 0.95, a)
+        parts.append(f'<polygon points="{pentagon(edge[0], edge[1], R * 0.3, a + 36)}"/>')
+        parts.append(line(at(R * 0.34, a), at(R * 0.65, a)))   # middle pentagon → seam
+        parts.append(line(at(R * 0.65, a), at(R * 0.82, b)))   # seams around the hexagons
+        parts.append(line(at(R * 0.65, a + 72), at(R * 0.82, b)))
+        parts.append(line(at(R * 0.82, b), at(R * 1.1, b)))    # out to the edge
+    return (f'<clipPath id="ball"><circle cx="{CENTRE}" cy="{CENTRE}" r="{R}"/></clipPath>'
+            f'<circle cx="{CENTRE}" cy="{CENTRE}" r="{R}" fill="{BALL}"/>'
+            f'<g clip-path="url(#ball)" fill="{PATCH}" stroke="{PATCH}" stroke-width="{R * 0.07:.1f}" '
+            f'stroke-linejoin="round">{"".join(parts)}</g>')
 
 
-def draw(size):
-    rows = []
-    for py in range(size):
-        row = bytearray([0])  # each PNG row starts with a "filter type" byte
-        for px in range(size):
-            total = [0, 0, 0]
-            for sx in range(SAMPLES):
-                for sy in range(SAMPLES):
-                    c = colour_at((px + (sx + 0.5) / SAMPLES) / size, (py + (sy + 0.5) / SAMPLES) / size)
-                    total = [a + b for a, b in zip(total, c)]
-            row += bytes(round(t / SAMPLES ** 2) for t in total)
-        rows.append(bytes(row))
-    return b"".join(rows)
-
-
-def write_png(path, size, pixels):
-    def chunk(kind, data):
-        return (struct.pack(">I", len(data)) + kind + data
-                + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF))
-
-    header = struct.pack(">IIBBBBB", size, size, 8, 2, 0, 0, 0)  # 8-bit RGB
-    path.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header)
-                     + chunk(b"IDAT", zlib.compress(pixels, 9)) + chunk(b"IEND", b""))
+def svg():
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="512" height="512">'
+            f'<rect width="100" height="100" fill="{BACKGROUND}"/>'
+            f'<circle cx="{CENTRE}" cy="{CENTRE}" r="{RING_R}" fill="none" stroke="{RING}" stroke-width="4"/>'
+            f'{football()}</svg>')
 
 
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
-    for size in SIZES:
-        path = OUT / f"icon-{size}.png"
-        write_png(path, size, draw(size))
-        print(f"  img/icons/{path.name} ({path.stat().st_size // 1024} KB)")
+    master = OUT / "icon.svg"
+    master.write_text(svg())
+    print(f"  img/icons/{master.name}")
+
+    with tempfile.TemporaryDirectory() as tmp:
+        # Quick Look draws the SVG as a 512 px PNG named icon.svg.png.
+        subprocess.run(["qlmanage", "-t", "-s", "512", "-o", tmp, str(master)],
+                       check=True, capture_output=True)
+        big = Path(tmp) / "icon.svg.png"
+        for size in SIZES:
+            path = OUT / f"icon-{size}.png"
+            shutil.copy(big, path)
+            if size != 512:
+                subprocess.run(["sips", "-z", str(size), str(size), str(path)], check=True, capture_output=True)
+            print(f"  img/icons/{path.name} ({path.stat().st_size // 1024} KB)")
 
 
 if __name__ == "__main__":
