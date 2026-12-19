@@ -102,7 +102,8 @@ const TEAMS = [
   { id: "morocco", name: "Morocco", short: "MAR", league: "International", stars: 4, kind: "nation", colors: ["#c1272d", "#006233"] },
   { id: "colombia", name: "Colombia", short: "COL", league: "International", stars: 4, kind: "nation", colors: ["#fcd116", "#003893"] },
 
-  // ---------- 3.5 stars: underdogs (off by default) ----------
+  // ---------- 3.5 stars: underdogs. Not drawn at the moment: the 3.5★ button was removed
+  // (2026-12-19) to fit the screen. To bring them back, add 3.5 to STAR_LEVELS in js/app.js.
   { id: "celtic", name: "Celtic", short: "CEL", league: "Scottish Prem", stars: 3.5, kind: "club", colors: ["#018749", "#ffffff"] },
   { id: "rangers", name: "Rangers", short: "RAN", league: "Scottish Prem", stars: 3.5, kind: "club", colors: ["#1b458f", "#ffffff"] },
   { id: "inter-miami", name: "Inter Miami CF", short: "MIA", league: "MLS", stars: 3.5, kind: "club", colors: ["#f7b5cd", "#231f20"], light: true },
