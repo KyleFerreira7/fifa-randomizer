@@ -97,7 +97,7 @@ const TEAMS = [
   { id: "norway", name: "Norway", short: "NOR", league: "International", stars: 4, kind: "nation", colors: ["#ba0c2f", "#00205b"] },
   { id: "usa", name: "United States", short: "USA", league: "International", stars: 4, kind: "nation", colors: ["#ffffff", "#0a3161"] },
   { id: "mexico", name: "Mexico", short: "MEX", league: "International", stars: 4, kind: "nation", colors: ["#006847", "#ce1126"] },
-  { id: "switzerland", name: "Switzerland", short: "SUI", league: "International", stars: 4, kind: "nation", colors: ["#d52b1e", "#ffffff"] },
+  { id: "switzerland", name: "Switzerland", short: "SUI", league: "International", stars: 4, kind: "nation", colors: ["#d52b1e", "#ffffff"], light: true },
   { id: "turkey", name: "Türkiye", short: "TUR", league: "International", stars: 4, kind: "nation", colors: ["#e30a17", "#ffffff"] },
   { id: "morocco", name: "Morocco", short: "MAR", league: "International", stars: 4, kind: "nation", colors: ["#c1272d", "#006233"] },
   { id: "colombia", name: "Colombia", short: "COL", league: "International", stars: 4, kind: "nation", colors: ["#fcd116", "#003893"] },

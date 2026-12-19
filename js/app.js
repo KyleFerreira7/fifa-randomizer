@@ -1,20 +1,22 @@
 /*
   KICKOFF: the FIFA team randomizer.
 
-  Two ways to play:
-    Together  you're on the same side (co-op vs the computer). Spin draws 3 teams,
-              you tap the one you want. No more spinning 10 times.
-    Versus    you play each other. Spin gives each player a team with the SAME star
-              rating, so it's a fair match. Each player gets one reroll.
+  One screen: every team in the hat sits in a honeycomb of round crests, like the Apple
+  Watch app grid (biggest in the middle, smaller towards the edges). Spin sends a
+  "magnifier" racing across the honeycomb, enlarging whichever crest it passes over. It
+  slows down and lands on one team, which grows big in the middle with confetti.
 
-  Filters on the screen decide which teams are in the hat (star levels, clubs, nations).
-  Teams you played recently are left out of the next spins, so you get a mixed bag.
+  The buttons at the top decide which teams are in the hat (star levels, clubs, nations);
+  the honeycomb rearranges itself when you change them. 5★ teams sit in the middle.
+  You can also drag a finger over the honeycomb to look through the teams.
+
+  Quietly, the last few teams drawn are kept out of the next spins (when there are enough
+  others), so you get a mixed bag without having to think about it.
 
   Everything is saved on the phone (localStorage); nothing goes online.
 
   DEMO MODE (index.html?demo, used by demo.html's phone frame): saves to sessionStorage
-  under its own name, so it never touches real picks and each visitor starts fresh. It
-  begins with a few "played recently" teams and spins once by itself on opening.
+  under its own name, so it never touches real picks, and spins once by itself on opening.
 */
 
 // ---------- Settings and saved data ----------
@@ -22,18 +24,15 @@
 const DEMO = new URLSearchParams(location.search).has("demo");
 const STORE_KEY = DEMO ? "kickoff-demo" : "kickoff-v1";
 const store = DEMO ? sessionStorage : localStorage;
-const DEMO_RECENT = ["liverpool", "inter", "atletico", "benfica", "psv"];
 if (DEMO) document.documentElement.classList.add("demo"); // hides the desktop scrollbar (style.css)
-const RECENT_MAX = 12;               // how many recent teams to keep out of the hat
-const STAR_LEVELS = [4, 4.5, 5];      // star buttons (3.5★ removed 2026-12-19 to save space)
-const TOGETHER_CHOICES = 3;          // how many teams "Together" draws
-const VERSUS_REROLLS = 1;            // rerolls per player in "Versus"
 
-const DEFAULTS = { mode: "together", stars: [4, 4.5, 5], clubs: true, nations: true };
+const RECENT_MAX = 8;                 // teams drawn lately that sit out the next spins
+const STAR_LEVELS = [4, 4.5, 5];      // star buttons (3.5★ removed 2026-12-19 to save space)
+const DEFAULTS = { stars: [4, 4.5, 5], clubs: true, nations: true };
 
 function loadSaved() {
   try {
-    return JSON.parse(store.getItem(STORE_KEY)) || (DEMO ? { recent: DEMO_RECENT } : {});
+    return JSON.parse(store.getItem(STORE_KEY)) || {};
   } catch (error) {
     return {}; // broken or missing: start fresh
   }
@@ -42,22 +41,21 @@ function loadSaved() {
 const saved = loadSaved();
 const state = {
   settings: { ...DEFAULTS, ...saved.settings },
-  recent: saved.recent || [],   // ids of teams played lately, newest first
-  draw: null,                   // what's on screen after a spin (see makeDraw)
-  landing: [],                  // which cards play their entrance animation on the next draw
+  recent: saved.recent || [],   // ids of teams drawn lately, newest first
+  winner: null,                 // id of the team the last spin landed on
   spinning: false,
 };
-
-function save() {
-  store.setItem(STORE_KEY, JSON.stringify({ settings: state.settings, recent: state.recent }));
-}
-
 // Older saves may still have 3.5★ switched on: keep only levels that have a button.
 state.settings.stars = state.settings.stars.filter((level) => STAR_LEVELS.includes(level));
 
+function save() {
+  const { stars, clubs, nations } = state.settings;
+  store.setItem(STORE_KEY, JSON.stringify({ settings: { stars, clubs, nations }, recent: state.recent }));
+}
+
 const byId = Object.fromEntries(TEAMS.map((team) => [team.id, team]));
 
-// ---------- Picking teams ----------
+// ---------- Picking a team ----------
 
 /** The teams that match the filters: everything that's "in the hat". */
 function hat() {
@@ -67,165 +65,291 @@ function hat() {
     ((team.kind === "club" && s.clubs) || (team.kind === "nation" && s.nations)));
 }
 
-/** A shuffled copy of a list (Fisher-Yates: every order equally likely). */
-function shuffle(list) {
-  const copy = [...list];
-  for (let i = copy.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [copy[i], copy[j]] = [copy[j], copy[i]];
-  }
-  return copy;
+const randomItem = (list) => list[Math.floor(Math.random() * list.length)];
+
+/** A random team from the hat, preferring ones that weren't drawn lately. */
+function pickWinner(list) {
+  const fresh = list.filter((team) => !state.recent.includes(team.id));
+  return randomItem(fresh.length ? fresh : list);
 }
 
-/**
-  Pick `count` different teams from `list`, leaving out `exclude` (ids).
-  Teams not played recently come first; recent ones are only used if there aren't enough.
-*/
-function pickTeams(list, count, exclude = []) {
-  const allowed = list.filter((team) => !exclude.includes(team.id));
-  const fresh = allowed.filter((team) => !state.recent.includes(team.id));
-  const stale = allowed.filter((team) => state.recent.includes(team.id));
-  return [...shuffle(fresh), ...shuffle(stale)].slice(0, count);
-}
-
-/**
-  A fair opponent for `team`: same stars if possible, otherwise the closest star level.
-*/
-function matchFor(team, list, exclude) {
-  const others = list.filter((t) => !exclude.includes(t.id));
-  if (others.length === 0) return null;
-  const closest = Math.min(...others.map((t) => Math.abs(t.stars - team.stars)));
-  return pickTeams(others.filter((t) => Math.abs(t.stars - team.stars) === closest), 1)[0];
-}
-
-/** A new result for the current mode. */
-function makeDraw(list) {
-  if (state.settings.mode === "together") {
-    return { mode: "together", teams: pickTeams(list, TOGETHER_CHOICES), picked: null };
-  }
-  const first = pickTeams(list, 1)[0];
-  const second = matchFor(first, list, [first.id]);
-  return { mode: "versus", teams: [first, second], rerolls: [VERSUS_REROLLS, VERSUS_REROLLS], locked: false };
-}
-
-/** Teams needed for a spin in each mode. */
-function needed() {
-  return state.settings.mode === "together" ? TOGETHER_CHOICES : 2;
-}
-
-function remember(teams) {
-  const ids = teams.map((team) => team.id);
-  state.recent = [...ids, ...state.recent.filter((id) => !ids.includes(id))].slice(0, RECENT_MAX);
+function remember(team) {
+  state.recent = [team.id, ...state.recent.filter((id) => id !== team.id)].slice(0, RECENT_MAX);
   save();
 }
 
-// ---------- Actions (what each tap does) ----------
+// ---------- The honeycomb ----------
+/*
+  Positions are worked out in "units": 1 unit = the distance between two neighbouring
+  crests. A honeycomb is rows of points, every other row shifted half a unit, rows
+  0.866 units apart. We take the points closest to the middle (measured on an oval the
+  shape of the screen, so the honeycomb fills it), and give them out in order: 5★ teams
+  first, so they end up in the middle. Then `unit` (pixels per unit) is chosen so the
+  whole thing fits.
+*/
 
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const ROW = Math.sqrt(3) / 2;   // honeycomb row spacing, in units
+const BUBBLE = 0.92;            // crest circle size, as a share of a unit
+const EDGE_SHRINK = 0.32;       // circles at the edge are 32% smaller (the Apple Watch look)
+const EDGE_PULL = 0.12;         // ...and pulled in 12% towards the middle
 
-/** Spin: flick through random teams like a slot machine, slowing down, then land. */
+const geo = { width: 0, height: 0, unit: 0, size: 0 };
+let slots = new Map();          // team id -> { x, y } (where it sits, in units) and rest scale
+
+/** Where every team in the hat sits. Called when the filters or the screen size change. */
+function buildSlots() {
+  const stage = document.getElementById("stage");
+  geo.width = stage.clientWidth;
+  geo.height = stage.clientHeight;
+
+  const teams = hat().sort((a, b) => b.stars - a.stars || a.name.localeCompare(b.name));
+  const points = [];
+  for (let row = -14; row <= 14; row++) {
+    for (let col = -14; col <= 14; col++) {
+      const x = col + (Math.abs(row) % 2) * 0.5;
+      const y = row * ROW;
+      // Distance on an oval the shape of the screen (plus a tiny bit of angle, so ties
+      // are broken the same way every time).
+      const oval = Math.hypot(x / geo.width, y / geo.height);
+      points.push({ x, y, oval, angle: Math.atan2(y, x) });
+    }
+  }
+  points.sort((a, b) => a.oval - b.oval || a.angle - b.angle);
+  const used = points.slice(0, teams.length);
+  const furthest = Math.max(...used.map((p) => p.oval), 1e-9);
+
+  slots = new Map();
+  let reachX = 0, reachY = 0;
+  teams.forEach((team, i) => {
+    const p = used[i];
+    const edge = teams.length > 1 ? (p.oval / furthest) ** 2 : 0;   // 0 in the middle, 1 at the edge
+    const pull = 1 - EDGE_PULL * edge;
+    const slot = { x: p.x * pull, y: p.y * pull, scale: 1 - EDGE_SHRINK * edge };
+    slots.set(team.id, slot);
+    reachX = Math.max(reachX, Math.abs(slot.x) + (BUBBLE / 2) * slot.scale);
+    reachY = Math.max(reachY, Math.abs(slot.y) + (BUBBLE / 2) * slot.scale);
+  });
+
+  // As big as fits, but not silly-big when only a few teams are in the hat.
+  geo.unit = Math.min((geo.width / 2 - 2) / reachX, (geo.height / 2 - 2) / reachY, geo.width * 0.34);
+  geo.size = geo.unit * BUBBLE;
+  stage.style.setProperty("--size", `${geo.size}px`);
+}
+
+/*
+  What the honeycomb is doing right now:
+    focus  where the magnifier is (in units), or null
+    lens   0 = no magnifier, 1 = full magnifier
+    hot    the team under the magnifier
+    result true once a spin has landed (the winner big in the middle)
+*/
+const view = { focus: null, lens: 0, hot: null, result: false };
+
+/** Put every crest where it should be for the current view. */
+function layout() {
+  const cx = geo.width / 2, cy = geo.height / 2, half = geo.size / 2;
+  const winner = state.winner;
+  const bigScale = Math.min(geo.width * 0.5, geo.height * 0.55, 210) / geo.size;
+
+  for (const team of TEAMS) {
+    const el = document.querySelector(`.bubble[data-id="${team.id}"]`);
+    const slot = slots.get(team.id);
+    if (!slot) {
+      // Not in the hat: shrink away into the middle.
+      el.style.transform = `translate(${cx - half}px, ${cy - half}px) scale(0)`;
+      el.style.opacity = 0;
+      continue;
+    }
+    let x = slot.x, y = slot.y, scale = slot.scale, opacity = 1, z = 1;
+
+    if (view.result) {
+      if (team.id === winner) { x = 0; y = 0; scale = bigScale; z = 100; }
+      else { scale *= 0.7; opacity = 0.14; }
+    } else if (view.lens > 0 && view.focus) {
+      // The magnifier: crests near it grow, and are pushed outwards a little to make room.
+      const dx = x - view.focus.x, dy = y - view.focus.y;
+      const near = Math.exp(-((Math.hypot(dx, dy) / 0.95) ** 2));      // 1 right under it, 0 far away
+      const push = 0.5 * view.lens * Math.exp(-((Math.hypot(dx, dy) / 1.7) ** 2));
+      x += dx * push;
+      y += dy * push;
+      scale *= 1 + 0.95 * view.lens * near;
+      z = 1 + Math.round(near * 40);
+    }
+
+    el.style.transform = `translate(${cx + x * geo.unit - half}px, ${cy + y * geo.unit - half}px) scale(${scale})`;
+    el.style.opacity = opacity;
+    el.style.zIndex = z;
+    el.classList.toggle("hot", !view.result && view.lens > 0 && team.id === view.hot);
+    el.classList.toggle("win", view.result && team.id === winner);
+  }
+}
+
+/** The team closest to a point (in units). */
+function nearest(point) {
+  let best = null, bestDistance = Infinity;
+  for (const [id, slot] of slots) {
+    const d = Math.hypot(slot.x - point.x, slot.y - point.y);
+    if (d < bestDistance) { best = id; bestDistance = d; }
+  }
+  return best;
+}
+
+/** Move the magnifier to a point and update the name underneath. */
+function setFocus(point) {
+  view.focus = point;
+  const hot = nearest(point);
+  if (hot !== view.hot) {
+    view.hot = hot;
+    renderCaption();
+  }
+  layout();
+}
+
+// ---------- Spin ----------
+
+/** Glide the magnifier from a to b over `ms`, easing in and out. */
+function glide(a, b, ms) {
+  return new Promise((resolve) => {
+    const start = performance.now();
+    function frame(now) {
+      const t = Math.min(1, (now - start) / ms);
+      const e = 0.5 - 0.5 * Math.cos(Math.PI * t);
+      setFocus({ x: a.x + (b.x - a.x) * e, y: a.y + (b.y - a.y) * e });
+      if (t < 1) requestAnimationFrame(frame); else resolve();
+    }
+    requestAnimationFrame(frame);
+  });
+}
+
+/*
+  The route the magnifier takes: first a few fast jumps all over the honeycomb, then a
+  short wander between neighbours that ends on the winner. (The wander is made by walking
+  away from the winner and then reversing it, so it's guaranteed to finish there.)
+*/
+function spinRoute(list, winner) {
+  const ids = list.map((team) => team.id);
+  const sweep = [];
+  for (let i = 0; i < 7; i++) sweep.push(randomItem(ids));
+
+  const wander = [winner.id];
+  for (let i = 0; i < 9; i++) {
+    const here = slots.get(wander[wander.length - 1]);
+    const neighbours = ids.filter((id) => {
+      const s = slots.get(id);
+      return Math.hypot(s.x - here.x, s.y - here.y) < 1.1 && !wander.slice(-3).includes(id);
+    });
+    wander.push(randomItem(neighbours.length ? neighbours : ids));
+  }
+  return [...sweep, ...wander.reverse()];
+}
+
 async function spin() {
   if (state.spinning) return;
   const list = hat();
-  if (list.length < needed()) {
-    toast(`Only ${list.length} team${list.length === 1 ? "" : "s"} in the hat. Turn on more stars.`);
+  if (list.length === 0) {
+    toast("No teams in the hat. Turn on a star level, Clubs or Nations.");
     return;
   }
-  const result = makeDraw(list);
+  const winner = pickWinner(list);
   state.spinning = true;
-  render();
+  state.winner = null;
+  view.result = false;
+  view.lens = 1;
+  renderDock();
 
-  const steps = 16;
-  for (let i = 0; i < steps; i++) {
-    // A fake result with random teams from the hat, just for the animation.
-    state.draw = { ...result, teams: result.teams.map(() => list[Math.floor(Math.random() * list.length)]) };
-    renderResult();
-    await sleep(30 + i * i * 0.6); // each flick a little slower than the last (about 1.2 s in all)
+  const stage = document.getElementById("stage");
+  stage.classList.add("live");   // quick transitions, so the magnifier follows smoothly
+  const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const route = reduceMotion ? [winner.id] : spinRoute(list, winner);
+
+  let from = view.focus || { x: 0, y: 0 };
+  for (let i = 0; i < route.length; i++) {
+    const to = slots.get(route[i]);
+    // Fast at first, slowing right down for the last few steps (about 2.5 s in all).
+    const ms = 50 + 380 * (i / Math.max(1, route.length - 1)) ** 3;
+    await glide(from, { x: to.x, y: to.y }, ms);
+    from = { x: to.x, y: to.y };
   }
 
-  state.draw = result;
+  // Landed: the winner grows big in the middle, everything else fades back.
+  await new Promise((resolve) => setTimeout(resolve, 180));
+  stage.classList.remove("live");
   state.spinning = false;
-  buzz(30);
-  state.landing = result.teams.map((_, i) => i); // every card lands
-  render();
-  state.landing = [];
-}
-
-/** Together: tap a team to choose it. */
-function pick(index) {
-  const draw = state.draw;
-  if (!draw || draw.mode !== "together" || state.spinning) return;
-  // Changed your mind? Take the first choice back out of "played recently".
-  if (draw.picked !== null) {
-    const before = draw.teams[draw.picked].id;
-    state.recent = state.recent.filter((id) => id !== before);
-  }
-  draw.picked = index;
-  remember([draw.teams[index]]);
-  buzz(20);
-  render();
-  confetti([draw.teams[index]]);
-}
-
-/** Versus: a player swaps their team for another one with the same stars. */
-function reroll(index) {
-  const draw = state.draw;
-  if (!draw || draw.locked || draw.rerolls[index] < 1) return;
-  const current = draw.teams[index];
-  const exclude = draw.teams.map((team) => team.id);
-  const sameStars = hat().filter((team) => team.stars === current.stars);
-  const replacement = pickTeams(sameStars, 1, exclude)[0];
-  if (!replacement) {
-    toast(`No other ${current.stars}★ teams in the hat.`);
-    return;
-  }
-  draw.teams[index] = replacement;
-  draw.rerolls[index] -= 1;
-  buzz(20);
-  state.landing = [index]; // only the new card lands
-  render();
-  state.landing = [];
-}
-
-/** Versus: both players are happy, start the game. */
-function lockIn() {
-  const draw = state.draw;
-  if (!draw || draw.locked) return;
-  draw.locked = true;
-  remember(draw.teams);
+  state.winner = winner.id;
+  view.result = true;
+  remember(winner);
+  layout();
+  renderCaption();
+  renderDock();
   buzz([30, 40, 30]);
-  render();
-  confetti(draw.teams);
+  setTimeout(() => confetti(winner), 260);
 }
 
-function setMode(mode) {
-  if (state.spinning || state.settings.mode === mode) return;
-  state.settings.mode = mode;
-  state.draw = null;
+// ---------- Filters ----------
+
+/** After the filters change: rearrange the honeycomb (CSS animates the crests to their new places). */
+function refilter() {
   save();
-  render();
+  state.winner = null;
+  view.result = false;
+  view.lens = 0;
+  view.hot = null;
+  view.focus = null;
+  renderFilters();
+  buildSlots();
+  layout();
+  renderCaption();
+  renderDock();
 }
 
 function toggleStars(level) {
   if (state.spinning) return;
   const stars = state.settings.stars;
   state.settings.stars = stars.includes(level) ? stars.filter((s) => s !== level) : [...stars, level];
-  save();
-  render();
+  refilter();
 }
 
 function toggleKind(kind) {
   if (state.spinning) return;
   state.settings[kind] = !state.settings[kind];
-  save();
-  render();
+  refilter();
 }
 
-function clearRecent() {
-  state.recent = [];
-  save();
-  render();
+// ---------- Looking through the teams with a finger ----------
+
+function pointToUnits(event) {
+  const box = document.getElementById("stage").getBoundingClientRect();
+  return {
+    x: (event.clientX - box.left - geo.width / 2) / geo.unit,
+    y: (event.clientY - box.top - geo.height / 2) / geo.unit,
+  };
 }
+
+function setupTouch() {
+  const stage = document.getElementById("stage");
+  let dragging = false;
+  stage.addEventListener("pointerdown", (event) => {
+    if (state.spinning || slots.size === 0) return;
+    dragging = true;
+    stage.setPointerCapture(event.pointerId);
+    stage.classList.add("live");
+    view.result = false;   // tapping after a spin goes back to the honeycomb
+    view.lens = 1;
+    setFocus(pointToUnits(event));
+  });
+  stage.addEventListener("pointermove", (event) => {
+    if (dragging) setFocus(pointToUnits(event));
+  });
+  const stop = () => {
+    if (!dragging) return;
+    dragging = false;
+    stage.classList.remove("live");
+  };
+  stage.addEventListener("pointerup", stop);
+  stage.addEventListener("pointercancel", stop);
+}
+
+// ---------- Small helpers ----------
 
 /** A short vibration (Android only; iPhones ignore it). */
 function buzz(pattern) {
@@ -241,8 +365,6 @@ function toast(message) {
   toastTimer = setTimeout(() => el.classList.remove("show"), 2600);
 }
 
-// ---------- Drawing the screen ----------
-
 /** Make text safe to put inside HTML (team names come from our own list, but just in case). */
 function esc(text) {
   return String(text).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -254,20 +376,12 @@ function brightness(hex) {
   return 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255);
 }
 
-/**
-  The colour that tints a team's card. White kits (Real Madrid, Spurs) would wash the
-  card out, so very light colours fall back to the team's second colour.
-*/
+/** The colour behind a team's crest. Very light colours (white kits) fall back to the second colour. */
 function tint(team) {
   const [main, second] = team.colors;
   if (brightness(main) < 200) return main;
   if (brightness(second) < 200) return second;
   return "#3a3a3c";
-}
-
-/** The team's crest picture (hidden if a file is ever missing, so the card still works). */
-function crest(team, cls = "crest") {
-  return `<img class="${cls}${team.light ? " glow" : ""}" src="img/crests/${team.id}.png" alt="" draggable="false" onerror="this.style.visibility='hidden'">`;
 }
 
 /** Five stars, filled / half / empty. */
@@ -280,134 +394,78 @@ function stars(count) {
   return `<span class="stars" aria-label="${count} stars">${html}</span>`;
 }
 
-/**
-  One team card: league, name and stars on the left, the crest big on the right, the card
-  tinted in the team's colour. 5★ teams get a gold strip along the top.
-  `i` staggers the entrance animation so cards land one after another.
-*/
-function teamTile(team, { cls = "", attrs = "", i = 0 } = {}) {
-  return `
-    <button class="tile ${cls}" data-tier="${team.stars}" style="--tint:${tint(team)}; --i:${i}" ${attrs}>
-      <span class="tile-text">
-        <span class="tile-league">${esc(team.league)}</span>
-        <span class="tile-name">${esc(team.name)}</span>
-        ${stars(team.stars)}
-      </span>
-      ${crest(team)}
-    </button>`;
-}
+// ---------- Drawing the screen ----------
 
-function resultHtml() {
-  const draw = state.draw;
-  const mode = state.settings.mode;
-  // Cards slide in when they first land (or after a reroll), not on every tap or flick.
-  const land = (i) => (state.landing.includes(i) ? "land" : "");
-
-  if (!draw) {
-    return `
-      <div class="empty">
-        <p class="empty-title">${mode === "together" ? "Who are we playing as?" : "Who's playing who?"}</p>
-        <p class="empty-text">${mode === "together"
-          ? "Spin to draw 3 teams, then tap the one you want."
-          : "Spin to get a team each, with the same stars. One reroll each."}</p>
-      </div>`;
-  }
-
-  if (draw.mode === "together") {
-    const hint = state.spinning ? "Drawing…" : draw.picked === null ? "Tap a team to pick it" : "Game on";
-    return `
-      <p class="hint ${draw.picked !== null && !state.spinning ? "hint-go" : ""}">${hint}</p>
-      <div class="cards">
-        ${draw.teams.map((team, i) => {
-          const picked = draw.picked === null ? "" : draw.picked === i ? "chosen" : "faded";
-          return teamTile(team, {
-            cls: `${land(i)} ${picked}`, i,
-            attrs: `data-action="pick" data-index="${i}" ${state.spinning ? "disabled" : ""}`,
-          });
-        }).join("")}
-      </div>`;
-  }
-
-  // Versus
-  const players = draw.teams.map((team, i) => `
-    <div class="player">
-      <div class="player-head">
-        <span class="player-tag p${i + 1}">Player ${i + 1}</span>
-        ${!state.spinning && !draw.locked ? `
-          <button class="pill pill-small" data-action="reroll" data-index="${i}" ${draw.rerolls[i] < 1 ? "disabled" : ""}>
-            ${draw.rerolls[i] < 1 ? "Reroll used" : "↻ Reroll"}
-          </button>` : ""}
-      </div>
-      ${teamTile(team, { cls: `${land(i)} ${draw.locked ? "chosen" : ""} static`, i, attrs: "tabindex='-1'" })}
-    </div>`);
-  return `
-    <div class="versus">
-      ${players[0]}
-      <div class="vs">vs</div>
-      ${players[1]}
-    </div>
-    ${state.spinning ? "" : draw.locked
-      ? `<p class="hint hint-go">Game on · ${esc(draw.teams[0].short)} vs ${esc(draw.teams[1].short)}</p>`
-      : `<button class="pill pill-outline lock" data-action="lock">Lock it in</button>`}`;
-}
-
-/** Redraw only the result area (used during the spin animation, so it's cheap). */
-function renderResult() {
-  document.getElementById("result").innerHTML = resultHtml();
-}
-
-/** Redraw the whole screen. */
-function render() {
+function renderFilters() {
   const s = state.settings;
-  const count = hat().length;
-  const recentTeams = state.recent.map((id) => byId[id]).filter(Boolean);
-
-  document.getElementById("app").innerHTML = `
-    <header class="top">
-      <h1>Kickoff</h1>
-      <span class="count">${count} team${count === 1 ? "" : "s"} in the hat</span>
-    </header>
-
-    <div class="segmented" role="tablist">
-      <button role="tab" aria-selected="${s.mode === "together"}" data-action="mode" data-mode="together">Together</button>
-      <button role="tab" aria-selected="${s.mode === "versus"}" data-action="mode" data-mode="versus">Versus</button>
-    </div>
-
-    <div class="filters">
-      ${STAR_LEVELS.map((level) => `
-        <button class="chip" aria-pressed="${s.stars.includes(level)}" data-action="stars" data-level="${level}">${level}★</button>`).join("")}
-      <span class="divider" aria-hidden="true"></span>
-      <button class="chip chip-kind" aria-pressed="${s.clubs}" data-action="kind" data-kind="clubs">Clubs</button>
-      <button class="chip chip-kind" aria-pressed="${s.nations}" data-action="kind" data-kind="nations">Nations</button>
-    </div>
-
-    <section id="result" class="result" aria-live="polite">${resultHtml()}</section>
-
-    ${recentTeams.length ? `
-      <section class="recent">
-        <div class="recent-head">
-          <span>Played recently · sitting out the next spins</span>
-          <button class="link" data-action="clear-recent">Clear</button>
-        </div>
-        <div class="recent-crests">${recentTeams.map((team) => `<span title="${esc(team.name)}">${crest(team, "mini-crest")}</span>`).join("")}</div>
-      </section>` : ""}
-
-    <div class="dock">
-      <button class="pill pill-primary spin" data-action="spin" ${state.spinning ? "disabled" : ""}>
-        ${state.spinning ? "Spinning…" : state.draw ? "Spin again" : "Spin"}
-      </button>
-    </div>`;
+  document.getElementById("filters").innerHTML = `
+    ${STAR_LEVELS.map((level) => `
+      <button class="chip" aria-pressed="${s.stars.includes(level)}" data-action="stars" data-level="${level}">${level}★</button>`).join("")}
+    <span class="divider" aria-hidden="true"></span>
+    <button class="chip chip-kind" aria-pressed="${s.clubs}" data-action="kind" data-kind="clubs">Clubs</button>
+    <button class="chip chip-kind" aria-pressed="${s.nations}" data-action="kind" data-kind="nations">Nations</button>`;
 }
 
-/**
-  A burst of confetti in the teams' colours, for "Game on". Each piece is a small square
-  that CSS throws outwards and lets fall (see .confetti in style.css).
-*/
-function confetti(teams) {
+/** The text under the honeycomb: the team in focus, or how many teams are in the hat. */
+function renderCaption() {
+  const el = document.getElementById("caption");
+  const team = view.result ? byId[state.winner] : view.lens > 0 && view.hot ? byId[view.hot] : null;
+  el.classList.toggle("is-win", view.result);
+  el.setAttribute("aria-busy", state.spinning);
+  if (team) {
+    el.dataset.tier = team.stars;
+    el.innerHTML = `
+      <p class="cap-name">${esc(team.name)}</p>
+      <p class="cap-sub"><span>${esc(team.league)}</span>${stars(team.stars)}</p>`;
+    return;
+  }
+  const count = slots.size;
+  el.dataset.tier = "";
+  el.innerHTML = count
+    ? `<p class="cap-name">${count} team${count === 1 ? "" : "s"} in the hat</p><p class="cap-sub">Spin to pick one</p>`
+    : `<p class="cap-name">No teams in the hat</p><p class="cap-sub">Turn on a star level, Clubs or Nations</p>`;
+}
+
+function renderDock() {
+  const button = document.getElementById("spin");
+  button.disabled = state.spinning || slots.size === 0;
+  button.textContent = state.spinning ? "Spinning…" : state.winner ? "Spin again" : "Spin";
+}
+
+/** Build the screen once; after that only the parts that change are redrawn. */
+function render() {
+  document.getElementById("app").innerHTML = `
+    <div class="filters" id="filters"></div>
+    <div class="stage" id="stage" aria-hidden="true">
+      ${TEAMS.map((team) => `
+        <div class="bubble${team.light ? " light" : ""}${team.stars === 5 ? " gold" : ""}" data-id="${team.id}" style="--tint:${tint(team)}">
+          <img src="img/crests/${team.id}.png" alt="" draggable="false" onerror="this.style.visibility='hidden'">
+        </div>`).join("")}
+    </div>
+    <div class="caption" id="caption" aria-live="polite"></div>
+    <div class="dock">
+      <button class="pill pill-primary spin" id="spin" data-action="spin">Spin</button>
+    </div>`;
+  renderFilters();
+  buildSlots();
+  // Start with every crest folded into the middle, then let them bloom out into place.
+  slots.forEach((_, id) => {
+    document.querySelector(`.bubble[data-id="${id}"]`).style.transform =
+      `translate(${geo.width / 2 - geo.size / 2}px, ${geo.height / 2 - geo.size / 2}px) scale(0)`;
+  });
+  requestAnimationFrame(() => requestAnimationFrame(layout));
+  renderCaption();
+  renderDock();
+  setupTouch();
+}
+
+/** A burst of confetti in the team's colours (see .confetti in style.css). */
+function confetti(team) {
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  const colours = teams.flatMap((team) => team.colors);
+  const box = document.getElementById("stage").getBoundingClientRect();
   const layer = document.createElement("div");
   layer.className = "confetti";
+  layer.style.top = `${box.top + box.height / 2}px`;
   for (let i = 0; i < 60; i++) {
     const bit = document.createElement("i");
     const angle = Math.random() * Math.PI * 2;
@@ -415,7 +473,7 @@ function confetti(teams) {
     bit.style.setProperty("--x", `${Math.cos(angle) * distance}px`);
     bit.style.setProperty("--y", `${Math.sin(angle) * distance - 120}px`);
     bit.style.setProperty("--r", `${Math.random() * 720 - 360}deg`);
-    bit.style.background = colours[i % colours.length];
+    bit.style.background = team.colors[i % 2];
     bit.style.animationDelay = `${Math.random() * 80}ms`;
     layer.appendChild(bit);
   }
@@ -425,30 +483,30 @@ function confetti(teams) {
 
 // ---------- Start-up ----------
 
-// One listener for every tap: each button says what it does in data-action.
+// One listener for every button tap: each button says what it does in data-action.
 document.addEventListener("click", (event) => {
   const button = event.target.closest("[data-action]");
   if (!button || button.disabled) return;
   const data = button.dataset;
   switch (data.action) {
     case "spin": spin(); break;
-    case "pick": pick(Number(data.index)); break;
-    case "reroll": reroll(Number(data.index)); break;
-    case "lock": lockIn(); break;
-    case "mode": setMode(data.mode); break;
     case "stars": toggleStars(Number(data.level)); break;
     case "kind": toggleKind(data.kind); break;
-    case "clear-recent": clearRecent(); break;
   }
 });
 
 render();
 
-// Demo: spin once by itself, so the phone frame shows crests straight away.
-if (DEMO) setTimeout(spin, 700);
+// Whenever the honeycomb's area changes size (phone turned, window resized), fit it again.
+new ResizeObserver(() => {
+  const stage = document.getElementById("stage");
+  if (stage.clientWidth === geo.width && stage.clientHeight === geo.height) return;
+  buildSlots();
+  layout();
+}).observe(document.getElementById("stage"));
 
-// Load every crest in the background, so the spin never flicks past a blank card.
-TEAMS.forEach((team) => { new Image().src = `img/crests/${team.id}.png`; });
+// Demo: spin once by itself, so the phone frame shows it in action straight away.
+if (DEMO) setTimeout(spin, 1200);
 
 // Offline support (see sw.js). Only works on https or localhost.
 if ("serviceWorker" in navigator) {

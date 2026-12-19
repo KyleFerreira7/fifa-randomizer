@@ -1,31 +1,27 @@
 /*
   STYLES
   Look inspired by PlayStation's design (see DESIGN.md, kept out of GitHub): pure black,
-  flat cards with 8px corners, light-weight big headings, white "lifted" filter pills,
-  one blue pill for the main action, and the crests doing the visual work.
+  white "lifted" filter pills, one blue pill for the main action. The honeycomb of round
+  crests is laid out by app.js (it sets each crest's position and size); this file says
+  how a crest looks and how fast it moves.
   All colours and sizes are variables here at the top: change one value, it changes everywhere.
 */
 
 :root {
-  --bg: #000000;              /* page */
-  --card: #121314;            /* card base before the team tint */
-  --raised: #1f2024;          /* switch track, small pills */
+  --bg: #000000;
   --text: #ffffff;
   --body: rgba(255, 255, 255, 0.7);
   --muted: rgba(229, 229, 229, 0.55);
   --hairline: rgba(229, 229, 229, 0.2);
-  --blue: #0070d1;            /* the one main action: Spin */
+  --blue: #0070d1;            /* the one main action: Spin, and Clubs / Nations when on */
   --blue-pressed: #0064b7;
-  --blue-light: #53b1ff;      /* links and Player 1 on black */
-  --orange: #ff6a2b;          /* Player 2 */
-  --gold-1: #ffce21;          /* 5★ strip */
+  --gold-1: #ffce21;          /* 5★ ring and stars */
   --gold-2: #ee8e00;
   --star: #ffffff;
   --star-empty: rgba(255, 255, 255, 0.22);
 
-  --radius: 8px;              /* cards */
-  --pill: 9999px;             /* every button */
-  --tap: 48px;                /* minimum height of anything you tap */
+  --pill: 9999px;
+  --tap: 48px;
   --gutter: 20px;
   --font: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
 }
@@ -33,6 +29,7 @@
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
 
+html, body { height: 100%; overflow: hidden; }   /* one screen, never scrolls */
 body {
   margin: 0;
   background: var(--bg);
@@ -42,7 +39,7 @@ body {
   line-height: 1.5;
   -webkit-tap-highlight-color: transparent;
   -webkit-font-smoothing: antialiased;
-  min-height: 100dvh;
+  -webkit-user-select: none; user-select: none;
 }
 
 /* Demo (inside demo.html's phone frame): no desktop scrollbar, like a real phone. */
@@ -53,33 +50,15 @@ button { font: inherit; color: inherit; cursor: pointer; }
 button:disabled { cursor: default; }
 button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 
+/* Filters on top, the honeycomb filling the middle, team name and Spin at the bottom. */
 #app {
-  max-width: 520px;
-  margin: 0 auto;
-  /* Room for the notch at the top and the Spin button at the bottom. */
-  padding: calc(env(safe-area-inset-top) + 12px) var(--gutter) calc(env(safe-area-inset-bottom) + 96px);
+  display: flex; flex-direction: column;
+  height: 100dvh; max-width: 520px; margin: 0 auto;
+  padding: calc(env(safe-area-inset-top) + 12px) var(--gutter) calc(env(safe-area-inset-bottom) + 12px);
 }
 
-/* ---------- Header: big and light ---------- */
-/* Title and team count share one line. */
-.top { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 14px; }
-.top h1 { margin: 0; font-size: 36px; font-weight: 300; line-height: 1.1; letter-spacing: -0.2px; }
-.count { color: var(--muted); font-size: 14px; }
-
-/* ---------- Together / Versus switch ---------- */
-.segmented {
-  display: grid; grid-template-columns: 1fr 1fr; gap: 4px;
-  padding: 4px; border-radius: var(--pill); background: var(--raised);
-}
-.segmented button {
-  min-height: 40px; border: 0; border-radius: var(--pill); background: transparent;
-  font-size: 15px; font-weight: 700; letter-spacing: 0.3px; color: var(--body);
-}
-.segmented button[aria-selected="true"] { background: var(--text); color: #000; }
-
-/* ---------- Filter pills: translucent, white when on ---------- */
-/* Stars and Clubs / Nations on one row, split by a thin line. */
-.filters { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 12px; }
+/* ---------- Filter pills: white when on (stars), blue when on (Clubs / Nations) ---------- */
+.filters { display: flex; justify-content: center; align-items: center; gap: 6px; flex: none; }
 .divider { width: 1px; height: 22px; margin: 0 3px; background: var(--hairline); }
 .chip {
   min-height: 38px; padding: 0 11px; border-radius: var(--pill);
@@ -87,68 +66,67 @@ button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
   font-size: 14px; font-weight: 700; letter-spacing: 0.3px;
 }
 .chip[aria-pressed="true"] { background: var(--text); border-color: var(--text); color: #000; }
-/* Clubs / Nations: blue when on, so they read as a different kind of filter from the stars. */
 .chip-kind[aria-pressed="true"] { background: var(--blue); border-color: var(--blue); color: #fff; }
 
-/* ---------- Result area ---------- */
-.result { margin-top: 18px; min-height: 300px; }
-.hint { margin: 0 0 8px; color: var(--muted); font-size: 14px; }
-.hint-go { color: var(--text); font-size: 22px; font-weight: 300; }
-.versus + .hint { margin-top: 14px; }
-
-.empty { padding: 44px 4px; }
-.empty-title { margin: 0; font-size: 28px; font-weight: 300; line-height: 1.25; }
-.empty-text { margin: 8px 0 0; color: var(--body); }
-
-.cards { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
-
-/* ---------- Team card ---------- */
-.tile {
-  position: relative; overflow: hidden;
-  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 92px;
-  padding: 12px 16px 12px 18px; border: 0; border-radius: var(--radius); text-align: left;
-  /* Dark on the left (for the text), the team's colour glowing behind the crest. */
-  background:
-    radial-gradient(120% 140% at 100% 50%, color-mix(in srgb, var(--tint) 75%, transparent) 0%, transparent 60%),
-    linear-gradient(90deg, var(--card) 30%, color-mix(in srgb, var(--tint) 35%, var(--card)) 100%);
-  transition: transform .15s ease, opacity .25s ease, box-shadow .2s ease;
-}
-.tile:active:not(:disabled):not(.static) { transform: scale(0.98); }
-.tile.static { cursor: default; }
-
-/* 5★ teams: a gold strip along the top. */
-.tile[data-tier="5"]::before {
-  content: ""; position: absolute; inset: 0 0 auto 0; height: 3px;
-  background: linear-gradient(90deg, var(--gold-1), var(--gold-2));
+/* ---------- The honeycomb ---------- */
+.stage {
+  position: relative; flex: 1; min-height: 0; margin: 10px 0 4px;
+  touch-action: none;   /* dragging a finger looks through teams instead of scrolling */
 }
 
-.tile-text { display: flex; flex-direction: column; flex: 1; min-width: 0; }
-.tile-league { color: var(--muted); font-size: 12px; font-weight: 600; letter-spacing: 0.6px; text-transform: uppercase; }
-.tile-name {
-  margin: 1px 0 4px; font-size: 22px; font-weight: 300; line-height: 1.15;
-  /* Long names wrap onto two lines at most. */
-  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+.bubble {
+  position: absolute; left: 0; top: 0;
+  width: var(--size); height: var(--size); border-radius: 50%;
+  display: grid; place-items: center;
+  /* Mostly dark grey with a hint of the team's colour, lit from the top, so red crests
+     still stand out on a red team's circle. */
+  background: radial-gradient(circle at 50% 28%,
+    color-mix(in srgb, var(--tint) 38%, #3a3a3f) 0%,
+    color-mix(in srgb, var(--tint) 20%, #111113) 80%);
+  transform-origin: center;
+  /* Moving between places (filters, landing): a springy ease that overshoots a little. */
+  transition: transform .6s cubic-bezier(.2, 1.3, .35, 1), opacity .35s ease, box-shadow .25s ease;
 }
-
-.crest {
-  width: 66px; height: 66px; flex: none; object-fit: contain;
-  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, .45));
+.bubble img {
+  width: 68%; height: 68%; object-fit: contain; pointer-events: none;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .4));
 }
+/* Dark crests (light: true in teams.js) sit on a light circle instead. */
+.bubble.light { background: radial-gradient(circle at 50% 30%, #ffffff 0%, #cfcfd4 85%); }
+/* 5★ teams: a thin gold ring. */
+.bubble.gold { box-shadow: inset 0 0 0 1.5px var(--gold-1); }
 
-/* Dark crests (light: true in teams.js) get a soft light glow behind them. */
-.glow { background: radial-gradient(circle, rgba(255,255,255,.85) 0%, rgba(255,255,255,.45) 45%, transparent 70%); border-radius: 50%; }
+/* While spinning or dragging, crests follow the magnifier quickly instead of springing. */
+.stage.live .bubble { transition: transform 80ms linear, opacity .2s ease, box-shadow .15s ease; }
 
-.tile.chosen { box-shadow: 0 0 0 2px var(--text); }
-.tile.chosen .crest { animation: pop .45s cubic-bezier(.2, 1.6, .4, 1); }
-.tile.faded { opacity: .3; }
+/* The crest under the magnifier. */
+.bubble.hot { box-shadow: 0 0 0 2px var(--text), 0 6px 18px rgba(0, 0, 0, .7); }
+.bubble.gold.hot { box-shadow: inset 0 0 0 1.5px var(--gold-1), 0 0 0 2px var(--text), 0 6px 18px rgba(0, 0, 0, .7); }
 
-/* Final result: cards rise in one after another. */
-.tile.land { animation: land .42s cubic-bezier(.2, .9, .3, 1.2) both; animation-delay: calc(var(--i) * 90ms); }
-@keyframes land { from { opacity: 0; transform: translateY(18px) scale(.97); } }
-@keyframes pop { 40% { transform: scale(1.18) rotate(-4deg); } }
+/* The winner: white ring and a glow in its colour, gently breathing. */
+.bubble.win {
+  box-shadow: 0 0 0 1px var(--text), 0 0 14px 3px color-mix(in srgb, var(--tint) 80%, #fff 20%);
+}
+.bubble.win img { animation: breathe 2.4s ease-in-out .7s infinite; }
+@keyframes breathe { 50% { transform: scale(1.05); } }
+
+/* ---------- Team name under the honeycomb ---------- */
+.caption { flex: none; height: 74px; text-align: center; }
+.cap-name {
+  margin: 0; font-size: 24px; font-weight: 300; line-height: 1.25;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.cap-sub {
+  display: flex; justify-content: center; align-items: center; gap: 10px;
+  margin: 4px 0 0; color: var(--muted); font-size: 13px; font-weight: 600;
+  letter-spacing: 0.6px; text-transform: uppercase;
+}
+.caption.is-win .cap-name { font-size: 30px; animation: rise .5s cubic-bezier(.2, 1.2, .3, 1) both; }
+.caption.is-win .cap-sub { animation: rise .5s .08s cubic-bezier(.2, 1.2, .3, 1) both; }
+@keyframes rise { from { opacity: 0; transform: translateY(10px); } }
 
 /* ---------- Stars ---------- */
-.stars { display: flex; font-size: 15px; letter-spacing: 1px; }
+.stars { display: flex; font-size: 14px; letter-spacing: 1px; text-transform: none; }
 .star-full { color: var(--star); }
 .star-none { color: var(--star-empty); }
 .star-half {
@@ -156,17 +134,9 @@ button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
   background: linear-gradient(90deg, var(--star) 50%, var(--star-empty) 50%);
   -webkit-background-clip: text; background-clip: text; color: transparent;
 }
-.tile[data-tier="5"] .star-full { color: var(--gold-1); }
+.caption[data-tier="5"] .star-full { color: var(--gold-1); }
 
-/* ---------- Versus ---------- */
-.versus { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
-.player-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; min-height: 32px; }
-.player-tag { font-size: 13px; font-weight: 700; letter-spacing: 0.8px; text-transform: uppercase; }
-.player-tag.p1 { color: var(--blue-light); }
-.player-tag.p2 { color: var(--orange); }
-.vs { text-align: center; font-size: 22px; font-weight: 300; line-height: 1; color: var(--muted); padding: 6px 0 0; }
-
-/* ---------- Pill buttons ---------- */
+/* ---------- Spin button ---------- */
 .pill {
   display: inline-flex; align-items: center; justify-content: center;
   min-height: var(--tap); padding: 0 28px; border-radius: var(--pill);
@@ -174,27 +144,8 @@ button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 }
 .pill-primary { border: 0; background: var(--blue); color: #fff; }
 .pill-primary:active:not(:disabled) { background: var(--blue-pressed); }
-.pill-outline { border: 1px solid var(--hairline); background: transparent; color: var(--text); }
-.pill-outline:active { background: rgba(255, 255, 255, .08); }
-.pill-small { min-height: 32px; padding: 0 14px; font-size: 13px; letter-spacing: 0.3px; border: 1px solid var(--hairline); background: transparent; }
-.pill-small:disabled { opacity: .4; }
-.lock { width: 100%; margin-top: 12px; }
-
-/* ---------- Recently played ---------- */
-.recent { margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--hairline); }
-.recent-head { display: flex; justify-content: space-between; align-items: center; color: var(--muted); font-size: 13px; }
-/* Always one row: up to 12 small crests fit across even a small phone. */
-.recent-crests { display: flex; flex-wrap: nowrap; overflow: hidden; gap: 6px; margin-top: 8px; }
-.mini-crest { width: 22px; height: 22px; object-fit: contain; display: block; }
-.link { border: 0; background: none; color: var(--blue-light); font-size: 14px; font-weight: 600; padding: 4px 0 4px 12px; }
-
-/* ---------- Spin button (fixed at the bottom, in thumb reach) ---------- */
-.dock {
-  position: fixed; left: 0; right: 0; bottom: 0;
-  padding: 16px var(--gutter) calc(env(safe-area-inset-bottom) + 12px);
-  background: linear-gradient(transparent, var(--bg) 40%);
-}
-.spin { display: flex; width: 100%; max-width: 480px; margin: 0 auto; min-height: 56px; font-size: 18px; }
+.dock { flex: none; }
+.spin { display: flex; width: 100%; min-height: 56px; font-size: 18px; }
 .spin:disabled { opacity: .7; }
 
 /* ---------- Toast (short messages) ---------- */
@@ -207,8 +158,8 @@ button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 
-/* ---------- Confetti (made by confetti() in app.js) ---------- */
-.confetti { position: fixed; left: 50%; top: 45%; pointer-events: none; z-index: 10; }
+/* ---------- Confetti (made by confetti() in app.js, centred on the honeycomb) ---------- */
+.confetti { position: fixed; left: 50%; top: 45%; pointer-events: none; z-index: 200; }
 .confetti i {
   position: absolute; width: 8px; height: 12px; border-radius: 2px; opacity: 0;
   animation: burst 1.3s cubic-bezier(.15, .7, .3, 1) forwards;
@@ -220,24 +171,11 @@ button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
   100% { opacity: 0; transform: translate(var(--x), calc(var(--y) + 160px)) rotate(var(--r)); }
 }
 
-/* ---------- Smaller iPhones (X, 11 Pro, 12/13 mini and below) ----------
-   Slimmer filter buttons so they stay on one row, and slightly shorter cards, so a whole
-   draw fits on screen without scrolling. */
+/* Smaller phones: slimmer filter buttons so they stay on one row. */
 @media (max-width: 380px) {
   .filters { gap: 5px; }
   .chip { padding: 0 9px; font-size: 13px; }
   .divider { margin: 0 1px; }
-}
-@media (max-height: 830px) {
-  .top { margin-bottom: 10px; }
-  .top h1 { font-size: 32px; }
-  .result { margin-top: 14px; min-height: 270px; }
-  .tile { min-height: 82px; padding-top: 9px; padding-bottom: 9px; }
-  .crest { width: 56px; height: 56px; }
-  .tile-name { font-size: 20px; margin-bottom: 2px; }
-  .cards { gap: 8px; }
-  .player-head { min-height: 30px; margin-bottom: 4px; }
-  .recent { margin-top: 12px; padding-top: 10px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
