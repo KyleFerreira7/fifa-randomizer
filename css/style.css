@@ -54,7 +54,9 @@ button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 #app {
   display: flex; flex-direction: column;
   height: 100dvh; max-width: 520px; margin: 0 auto;
-  padding: calc(env(safe-area-inset-top) + 12px) var(--gutter) calc(env(safe-area-inset-bottom) + 12px);
+  /* Extra room at the top keeps the filters clear of the blurred status bar; the bottom
+     only needs the home bar's own space. */
+  padding: calc(env(safe-area-inset-top) + 26px) var(--gutter) calc(env(safe-area-inset-bottom) + 2px);
 }
 
 /* ---------- Filter pills: white when on (stars), blue when on (Clubs / Nations) ---------- */

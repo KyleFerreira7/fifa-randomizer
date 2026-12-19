@@ -7,7 +7,7 @@
   3. With no signal, or after 3 seconds, it answers from the saved copy instead.
 */
 
-const CACHE = "kickoff-v5"; // change this name to throw away all saved copies
+const CACHE = "kickoff-v6"; // change this name to throw away all saved copies
 const WAIT_MS = 3000;
 
 // The app's own files. Add any new file here.
