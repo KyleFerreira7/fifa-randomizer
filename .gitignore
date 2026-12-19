@@ -5,3 +5,6 @@ _context/
 .claude/
 .playwright-cli/
 .DS_Store
+
+# Design reference copied from ~/.claude/design-md/playstation (not ours to publish).
+DESIGN.md

@@ -36,6 +36,7 @@ const state = {
   settings: { ...DEFAULTS, ...saved.settings },
   recent: saved.recent || [],   // ids of teams played lately, newest first
   draw: null,                   // what's on screen after a spin (see makeDraw)
+  landing: [],                  // which cards play their entrance animation on the next draw
   spinning: false,
 };
 
@@ -134,7 +135,9 @@ async function spin() {
   state.draw = result;
   state.spinning = false;
   buzz(30);
+  state.landing = result.teams.map((_, i) => i); // every card lands
   render();
+  state.landing = [];
 }
 
 /** Together: tap a team to choose it. */
@@ -150,6 +153,7 @@ function pick(index) {
   remember([draw.teams[index]]);
   buzz(20);
   render();
+  confetti([draw.teams[index]]);
 }
 
 /** Versus: a player swaps their team for another one with the same stars. */
@@ -167,7 +171,9 @@ function reroll(index) {
   draw.teams[index] = replacement;
   draw.rerolls[index] -= 1;
   buzz(20);
+  state.landing = [index]; // only the new card lands
   render();
+  state.landing = [];
 }
 
 /** Versus: both players are happy, start the game. */
@@ -178,6 +184,7 @@ function lockIn() {
   remember(draw.teams);
   buzz([30, 40, 30]);
   render();
+  confetti(draw.teams);
 }
 
 function setMode(mode) {
@@ -230,39 +237,26 @@ function esc(text) {
   return String(text).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 }
 
-/** Black or white text, whichever reads better on a background colour. */
-function inkFor(hex) {
+/** How bright a colour is, 0 (black) to 255 (white). */
+function brightness(hex) {
   const n = parseInt(hex.slice(1), 16);
-  const [r, g, b] = [n >> 16, (n >> 8) & 255, n & 255];
-  return (0.299 * r + 0.587 * g + 0.114 * b) > 165 ? "#111" : "#fff";
+  return 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255);
 }
 
-let badgeCount = 0;
 /**
-  A shield badge in the team's colours with its 3 letters. Drawn in SVG, so it's sharp at
-  any size and needs no image files (works offline, no logo licensing).
+  The colour that tints a team's card. White kits (Real Madrid, Spurs) would wash the
+  card out, so very light colours fall back to the team's second colour.
 */
-function badge(team) {
+function tint(team) {
   const [main, second] = team.colors;
-  const clip = `shield-${badgeCount++}`;
-  const patterns = {
-    solid: "",
-    stripes: [8, 20, 32].map((x) => `<rect x="${x - 3}" y="0" width="6" height="48" fill="${second}"/>`).join(""),
-    hoops: `<rect x="0" y="17" width="40" height="11" fill="${second}"/>`,
-    half: `<rect x="20" y="0" width="20" height="48" fill="${second}"/>`,
-    sash: `<polygon points="0,10 10,0 40,34 40,46" fill="${second}"/>`,
-  };
-  return `
-    <svg class="badge" viewBox="0 0 40 48" aria-hidden="true">
-      <defs><clipPath id="${clip}"><path d="M20 1 L38 6 V22 C38 35 30 43 20 47 C10 43 2 35 2 22 V6 Z"/></clipPath></defs>
-      <g clip-path="url(#${clip})">
-        <rect width="40" height="48" fill="${main}"/>
-        ${patterns[team.pattern] || ""}
-      </g>
-      <path d="M20 1 L38 6 V22 C38 35 30 43 20 47 C10 43 2 35 2 22 V6 Z" fill="none" stroke="rgba(255,255,255,.35)" stroke-width="1.2"/>
-      <text x="20" y="27.5" text-anchor="middle" font-size="10.5" font-weight="800"
-            fill="${inkFor(main)}" stroke="${main}" stroke-width="2.4" paint-order="stroke">${esc(team.short)}</text>
-    </svg>`;
+  if (brightness(main) < 200) return main;
+  if (brightness(second) < 200) return second;
+  return "#3a3a3c";
+}
+
+/** The team's crest picture (hidden if a file is ever missing, so the card still works). */
+function crest(team, cls = "crest") {
+  return `<img class="${cls}${team.light ? " glow" : ""}" src="img/crests/${team.id}.png" alt="" draggable="false" onerror="this.style.visibility='hidden'">`;
 }
 
 /** Five stars, filled / half / empty. */
@@ -275,40 +269,50 @@ function stars(count) {
   return `<span class="stars" aria-label="${count} stars">${html}</span>`;
 }
 
-function teamCard(team, extraClass = "", attrs = "") {
+/**
+  One team card: league, name and stars on the left, the crest big on the right, the card
+  tinted in the team's colour. 5★ teams get a gold strip along the top.
+  `i` staggers the entrance animation so cards land one after another.
+*/
+function teamTile(team, { cls = "", attrs = "", i = 0 } = {}) {
   return `
-    <button class="team-card ${extraClass}" ${attrs}>
-      ${badge(team)}
-      <span class="team-info">
-        <span class="team-name">${esc(team.name)}</span>
-        <span class="team-league">${esc(team.league)}</span>
+    <button class="tile ${cls}" data-tier="${team.stars}" style="--tint:${tint(team)}; --i:${i}" ${attrs}>
+      <span class="tile-text">
+        <span class="tile-league">${esc(team.league)}</span>
+        <span class="tile-name">${esc(team.name)}</span>
+        ${stars(team.stars)}
       </span>
-      ${stars(team.stars)}
+      ${crest(team)}
     </button>`;
 }
 
 function resultHtml() {
   const draw = state.draw;
   const mode = state.settings.mode;
+  // Cards slide in when they first land (or after a reroll), not on every tap or flick.
+  const land = (i) => (state.landing.includes(i) ? "land" : "");
 
   if (!draw) {
     return `
       <div class="empty">
-        <div class="empty-icon">⚽</div>
-        <p>${mode === "together"
-          ? "Spin to draw 3 teams.<br>Tap the one you want."
-          : "Spin to get a team each,<br>with the same stars. One reroll each."}</p>
+        <p class="empty-title">${mode === "together" ? "Who are we playing as?" : "Who's playing who?"}</p>
+        <p class="empty-text">${mode === "together"
+          ? "Spin to draw 3 teams, then tap the one you want."
+          : "Spin to get a team each, with the same stars. One reroll each."}</p>
       </div>`;
   }
 
   if (draw.mode === "together") {
-    const hint = state.spinning ? "Drawing…" : draw.picked === null ? "Tap a team to choose it" : "Game on!";
+    const hint = state.spinning ? "Drawing…" : draw.picked === null ? "Tap a team to pick it" : "Game on";
     return `
-      <p class="hint">${hint}</p>
+      <p class="hint ${draw.picked !== null && !state.spinning ? "hint-go" : ""}">${hint}</p>
       <div class="cards">
         ${draw.teams.map((team, i) => {
-          const cls = draw.picked === null ? "" : draw.picked === i ? "chosen" : "faded";
-          return teamCard(team, cls, `data-action="pick" data-index="${i}" ${state.spinning ? "disabled" : ""}`);
+          const picked = draw.picked === null ? "" : draw.picked === i ? "chosen" : "faded";
+          return teamTile(team, {
+            cls: `${land(i)} ${picked}`, i,
+            attrs: `data-action="pick" data-index="${i}" ${state.spinning ? "disabled" : ""}`,
+          });
         }).join("")}
       </div>`;
   }
@@ -317,23 +321,23 @@ function resultHtml() {
   const players = draw.teams.map((team, i) => `
     <div class="player">
       <div class="player-head">
-        <span class="player-label p${i + 1}">Player ${i + 1}</span>
+        <span class="player-tag p${i + 1}">Player ${i + 1}</span>
         ${!state.spinning && !draw.locked ? `
-          <button class="reroll" data-action="reroll" data-index="${i}" ${draw.rerolls[i] < 1 ? "disabled" : ""}>
-            ↻ Reroll${draw.rerolls[i] < 1 ? " used" : ""}
+          <button class="pill pill-small" data-action="reroll" data-index="${i}" ${draw.rerolls[i] < 1 ? "disabled" : ""}>
+            ${draw.rerolls[i] < 1 ? "Reroll used" : "↻ Reroll"}
           </button>` : ""}
       </div>
-      ${teamCard(team, draw.locked ? "chosen" : "", "tabindex='-1'")}
+      ${teamTile(team, { cls: `${land(i)} ${draw.locked ? "chosen" : ""} static`, i, attrs: "tabindex='-1'" })}
     </div>`);
   return `
     <div class="versus">
       ${players[0]}
-      <div class="vs">VS</div>
+      <div class="vs">vs</div>
       ${players[1]}
     </div>
     ${state.spinning ? "" : draw.locked
-      ? `<p class="hint">Game on! ${esc(draw.teams[0].short)} vs ${esc(draw.teams[1].short)}</p>`
-      : `<button class="lock" data-action="lock">Lock it in</button>`}`;
+      ? `<p class="hint hint-go">Game on · ${esc(draw.teams[0].short)} vs ${esc(draw.teams[1].short)}</p>`
+      : `<button class="pill pill-outline lock" data-action="lock">Lock it in</button>`}`;
 }
 
 /** Redraw only the result area (used during the spin animation, so it's cheap). */
@@ -350,7 +354,7 @@ function render() {
   document.getElementById("app").innerHTML = `
     <header class="top">
       <h1>Kickoff</h1>
-      <span class="count">${count} team${count === 1 ? "" : "s"} in the hat</span>
+      <p class="count">${count} team${count === 1 ? "" : "s"} in the hat</p>
     </header>
 
     <div class="segmented" role="tablist">
@@ -372,17 +376,41 @@ function render() {
     ${recentTeams.length ? `
       <section class="recent">
         <div class="recent-head">
-          <span>Played recently: left out of the next spins</span>
+          <span>Played recently · sitting out the next spins</span>
           <button class="link" data-action="clear-recent">Clear</button>
         </div>
-        <div class="recent-badges">${recentTeams.map((team) => `<span title="${esc(team.name)}">${badge(team)}</span>`).join("")}</div>
+        <div class="recent-crests">${recentTeams.map((team) => `<span title="${esc(team.name)}">${crest(team, "mini-crest")}</span>`).join("")}</div>
       </section>` : ""}
 
     <div class="dock">
-      <button class="spin" data-action="spin" ${state.spinning ? "disabled" : ""}>
+      <button class="pill pill-primary spin" data-action="spin" ${state.spinning ? "disabled" : ""}>
         ${state.spinning ? "Spinning…" : state.draw ? "Spin again" : "Spin"}
       </button>
     </div>`;
+}
+
+/**
+  A burst of confetti in the teams' colours, for "Game on". Each piece is a small square
+  that CSS throws outwards and lets fall (see .confetti in style.css).
+*/
+function confetti(teams) {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const colours = teams.flatMap((team) => team.colors);
+  const layer = document.createElement("div");
+  layer.className = "confetti";
+  for (let i = 0; i < 60; i++) {
+    const bit = document.createElement("i");
+    const angle = Math.random() * Math.PI * 2;
+    const distance = 120 + Math.random() * 180;
+    bit.style.setProperty("--x", `${Math.cos(angle) * distance}px`);
+    bit.style.setProperty("--y", `${Math.sin(angle) * distance - 120}px`);
+    bit.style.setProperty("--r", `${Math.random() * 720 - 360}deg`);
+    bit.style.background = colours[i % colours.length];
+    bit.style.animationDelay = `${Math.random() * 80}ms`;
+    layer.appendChild(bit);
+  }
+  document.body.appendChild(layer);
+  setTimeout(() => layer.remove(), 1600);
 }
 
 // ---------- Start-up ----------
@@ -405,6 +433,9 @@ document.addEventListener("click", (event) => {
 });
 
 render();
+
+// Load every crest in the background, so the spin never flicks past a blank card.
+TEAMS.forEach((team) => { new Image().src = `img/crests/${team.id}.png`; });
 
 // Offline support (see sw.js). Only works on https or localhost.
 if ("serviceWorker" in navigator) {

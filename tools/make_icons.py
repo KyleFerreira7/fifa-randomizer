@@ -1,4 +1,4 @@
-"""Draw the app icon (a green shield with a navy star, on navy) as PNG files.
+"""Draw the app icon (a blue shield with a white star, on black) as PNG files.
 
 These are the icons your phone shows on the home screen. Uses only Python's
 built-in modules (no installs): it works out the colour of every pixel and
@@ -18,9 +18,9 @@ from pathlib import Path
 
 OUT = Path(__file__).resolve().parent.parent / "img" / "icons"
 
-BACKGROUND = (11, 18, 32)   # navy, --bg in css/style.css (#0b1220)
-SHIELD = (61, 220, 132)     # pitch green, --accent (#3ddc84)
-STAR = (11, 18, 32)         # navy star cut into the shield
+BACKGROUND = (0, 0, 0)      # black, --bg in css/style.css
+SHIELD = (0, 112, 209)      # blue, --blue (#0070d1)
+STAR = (255, 255, 255)      # white star
 SIZES = [180, 192, 512]
 SAMPLES = 4                 # 4 x 4 samples per pixel = smooth edges
 

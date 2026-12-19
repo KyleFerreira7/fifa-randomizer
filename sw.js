@@ -1,13 +1,13 @@
 /*
   SERVICE WORKER: makes the app work offline (same approach as the Rep gym app).
 
-  1. When installed, it saves a copy of every app file.
+  1. When installed, it saves a copy of every app file and every crest.
   2. When the app asks for a file, it tries the internet first (so you always get the
      newest version) and saves that copy.
   3. With no signal, or after 3 seconds, it answers from the saved copy instead.
 */
 
-const CACHE = "kickoff-v1"; // change this name to throw away all saved copies
+const CACHE = "kickoff-v2"; // change this name to throw away all saved copies
 const WAIT_MS = 3000;
 
 // The app's own files. Add any new file here.
@@ -23,10 +23,14 @@ const APP_FILES = [
   "img/icons/icon-512.png",
 ];
 
+// Load the team list so we know which crests to save.
+importScripts("js/teams.js");
+const CRESTS = TEAMS.map((team) => `img/crests/${team.id}.png`);
+
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches.open(CACHE).then((cache) =>
-      Promise.allSettled(APP_FILES.map((file) => cache.add(new Request(file, { cache: "no-cache" })))))
+      Promise.allSettled([...APP_FILES, ...CRESTS].map((file) => cache.add(new Request(file, { cache: "no-cache" })))))
   );
   self.skipWaiting(); // use the new version straight away
 });
