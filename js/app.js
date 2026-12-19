@@ -25,7 +25,7 @@ const store = DEMO ? sessionStorage : localStorage;
 const DEMO_RECENT = ["liverpool", "inter", "atletico", "benfica", "psv"];
 if (DEMO) document.documentElement.classList.add("demo"); // hides the desktop scrollbar (style.css)
 const RECENT_MAX = 12;               // how many recent teams to keep out of the hat
-const STAR_LEVELS = [3.5, 4, 4.5, 5];
+const STAR_LEVELS = [4, 4.5, 5];      // star buttons (3.5★ removed 2026-12-19 to save space)
 const TOGETHER_CHOICES = 3;          // how many teams "Together" draws
 const VERSUS_REROLLS = 1;            // rerolls per player in "Versus"
 
@@ -51,6 +51,9 @@ const state = {
 function save() {
   store.setItem(STORE_KEY, JSON.stringify({ settings: state.settings, recent: state.recent }));
 }
+
+// Older saves may still have 3.5★ switched on: keep only levels that have a button.
+state.settings.stars = state.settings.stars.filter((level) => STAR_LEVELS.includes(level));
 
 const byId = Object.fromEntries(TEAMS.map((team) => [team.id, team]));
 
@@ -362,7 +365,7 @@ function render() {
   document.getElementById("app").innerHTML = `
     <header class="top">
       <h1>Kickoff</h1>
-      <p class="count">${count} team${count === 1 ? "" : "s"} in the hat</p>
+      <span class="count">${count} team${count === 1 ? "" : "s"} in the hat</span>
     </header>
 
     <div class="segmented" role="tablist">
@@ -373,10 +376,9 @@ function render() {
     <div class="filters">
       ${STAR_LEVELS.map((level) => `
         <button class="chip" aria-pressed="${s.stars.includes(level)}" data-action="stars" data-level="${level}">${level}★</button>`).join("")}
-    </div>
-    <div class="filters">
-      <button class="chip" aria-pressed="${s.clubs}" data-action="kind" data-kind="clubs">Clubs</button>
-      <button class="chip" aria-pressed="${s.nations}" data-action="kind" data-kind="nations">Nations</button>
+      <span class="divider" aria-hidden="true"></span>
+      <button class="chip chip-kind" aria-pressed="${s.clubs}" data-action="kind" data-kind="clubs">Clubs</button>
+      <button class="chip chip-kind" aria-pressed="${s.nations}" data-action="kind" data-kind="nations">Nations</button>
     </div>
 
     <section id="result" class="result" aria-live="polite">${resultHtml()}</section>
