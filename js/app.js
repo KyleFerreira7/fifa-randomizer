@@ -11,11 +11,19 @@
   Teams you played recently are left out of the next spins, so you get a mixed bag.
 
   Everything is saved on the phone (localStorage); nothing goes online.
+
+  DEMO MODE (index.html?demo, used by demo.html's phone frame): saves to sessionStorage
+  under its own name, so it never touches real picks and each visitor starts fresh. It
+  begins with a few "played recently" teams and spins once by itself on opening.
 */
 
 // ---------- Settings and saved data ----------
 
-const STORE_KEY = "kickoff-v1";
+const DEMO = new URLSearchParams(location.search).has("demo");
+const STORE_KEY = DEMO ? "kickoff-demo" : "kickoff-v1";
+const store = DEMO ? sessionStorage : localStorage;
+const DEMO_RECENT = ["liverpool", "inter", "atletico", "benfica", "psv"];
+if (DEMO) document.documentElement.classList.add("demo"); // hides the desktop scrollbar (style.css)
 const RECENT_MAX = 12;               // how many recent teams to keep out of the hat
 const STAR_LEVELS = [3.5, 4, 4.5, 5];
 const TOGETHER_CHOICES = 3;          // how many teams "Together" draws
@@ -25,7 +33,7 @@ const DEFAULTS = { mode: "together", stars: [4, 4.5, 5], clubs: true, nations: t
 
 function loadSaved() {
   try {
-    return JSON.parse(localStorage.getItem(STORE_KEY)) || {};
+    return JSON.parse(store.getItem(STORE_KEY)) || (DEMO ? { recent: DEMO_RECENT } : {});
   } catch (error) {
     return {}; // broken or missing: start fresh
   }
@@ -41,7 +49,7 @@ const state = {
 };
 
 function save() {
-  localStorage.setItem(STORE_KEY, JSON.stringify({ settings: state.settings, recent: state.recent }));
+  store.setItem(STORE_KEY, JSON.stringify({ settings: state.settings, recent: state.recent }));
 }
 
 const byId = Object.fromEntries(TEAMS.map((team) => [team.id, team]));
@@ -433,6 +441,9 @@ document.addEventListener("click", (event) => {
 });
 
 render();
+
+// Demo: spin once by itself, so the phone frame shows crests straight away.
+if (DEMO) setTimeout(spin, 700);
 
 // Load every crest in the background, so the spin never flicks past a blank card.
 TEAMS.forEach((team) => { new Image().src = `img/crests/${team.id}.png`; });

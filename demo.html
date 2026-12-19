@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Kickoff: FIFA team randomizer</title>
+  <meta name="description" content="Kickoff, a FIFA team randomizer for couch games. Try the working demo.">
+  <link rel="icon" href="img/icons/icon-192.png">
+  <!--
+    THE PORTFOLIO DEMO
+    The real app (index.html?demo: its own fresh save, spins once by itself; see js/app.js)
+    running inside a phone frame drawn in CSS. On a phone it skips the frame and
+    opens the demo full screen. Add ?embed to hide the text, for embedding the
+    phone alone on another site.
+  -->
+  <script>
+    // On a phone, a phone inside a phone looks odd: open the demo itself instead.
+    if (matchMedia("(max-width: 700px)").matches) location.replace("index.html?demo");
+  </script>
+  <style>
+    :root {
+      --bg: #000000;
+      --text: #ffffff;
+      --muted: rgba(229, 229, 229, 0.6);
+      --accent: #0070d1;      /* the app's blue */
+      --accent-text: #53b1ff; /* lighter blue for links on black */
+      --screen: #000000;      /* matches the app's own background, behind the status bar */
+      --status-text: #ffffff;
+      --body: #16171a;        /* the phone's frame */
+      --rim: #3c3e44;
+    }
+
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; }
+    body {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: clamp(32px, 7vw, 110px);
+      padding: 32px;
+      background:
+        radial-gradient(60% 60% at 70% 45%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 70%),
+        var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+      overflow: hidden;
+    }
+
+    /* ---------- The words beside the phone ---------- */
+    .intro { max-width: 380px; }
+    .eyebrow { margin: 0; font-size: 13px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+    .intro h1 { margin: 10px 0 12px; font-size: clamp(48px, 5.5vw, 72px); font-weight: 300; line-height: 1; letter-spacing: -0.01em; }
+    .intro p { margin: 0 0 18px; font-size: 18px; line-height: 1.5; color: var(--muted); }
+    .intro ul { margin: 0 0 26px; padding: 0; list-style: none; display: grid; gap: 10px; }
+    .intro li { display: flex; gap: 10px; font-size: 16px; line-height: 1.4; }
+    .intro li::before { content: ""; flex: none; width: 8px; height: 8px; margin-top: 7px; border-radius: 50%; background: var(--accent); }
+    .intro a { color: var(--accent-text); font-weight: 700; text-decoration: none; }
+    .intro a:hover { text-decoration: underline; }
+    .hint { font-size: 14px; color: var(--muted); }
+
+    /* ---------- The phone ---------- */
+    /* Drawn at real size (a 390 × 844 screen), then scaled to fit the window by the script below. */
+    .phone-wrap { flex: none; width: calc(418px * var(--scale, 1)); height: calc(872px * var(--scale, 1)); }
+    .phone {
+      position: relative;
+      width: 418px;
+      height: 872px;
+      padding: 14px;
+      border-radius: 68px;
+      background: var(--body);
+      box-shadow:
+        inset 0 0 0 2px var(--rim),              /* the metal edge */
+        inset 0 0 0 7px var(--body),
+        0 40px 90px -20px rgba(0, 112, 209, 0.35),  /* soft blue glow */
+        0 12px 24px -8px rgba(0, 0, 0, 0.6);
+      transform: scale(var(--scale, 1));
+      transform-origin: top left;
+    }
+    /* Side buttons: action and volume on the left, power on the right. */
+    .phone::before, .phone::after, .btn { content: ""; position: absolute; width: 4px; border-radius: 2px; background: var(--rim); }
+    .phone::before { left: -3px; top: 150px; height: 32px; }
+    .phone::after { right: -3px; top: 230px; height: 100px; }
+    .btn.up { left: -3px; top: 210px; height: 62px; }
+    .btn.down { left: -3px; top: 286px; height: 62px; }
+
+    .screen {
+      position: relative;
+      width: 390px;
+      height: 844px;
+      border-radius: 55px;
+      overflow: hidden;
+      background: var(--screen);
+      display: flex;
+      flex-direction: column;
+    }
+    /* Status bar: time on the left, signal / wifi / battery on the right. */
+    .status {
+      flex: none;
+      height: 50px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 30px 0 44px;
+      color: var(--status-text);
+      font-size: 16px;
+      font-weight: 600;
+    }
+    .status svg { display: block; fill: currentColor; }
+    .status .icons { display: flex; gap: 6px; align-items: center; }
+    .island {
+      position: absolute;
+      top: 11px;
+      left: 50%;
+      width: 124px;
+      height: 36px;
+      transform: translateX(-50%);
+      border-radius: 20px;
+      background: #000;
+      z-index: 2;
+    }
+    iframe { flex: 1; width: 100%; border: 0; display: block; background: var(--screen); }
+    .home-bar {
+      position: absolute;
+      bottom: 8px;
+      left: 50%;
+      width: 134px;
+      height: 5px;
+      transform: translateX(-50%);
+      border-radius: 3px;
+      background: var(--status-text);
+      opacity: 0.85;
+      pointer-events: none; /* taps go through to the app underneath */
+      z-index: 2;
+    }
+
+    /* ?embed: just the phone. */
+    .embed .intro { display: none; }
+    .embed { padding: 12px; background: transparent; }
+
+    /* Narrow windows that aren't phones (a small desktop window): phone only. */
+    @media (max-width: 900px) { .intro { display: none; } }
+  </style>
+</head>
+<body>
+  <section class="intro">
+    <p class="eyebrow">Personal project · Web app</p>
+    <h1>Kickoff</h1>
+    <p>A FIFA team randomizer for couch games. Good teams only, but never the same
+    ones twice, so every night is a mixed bag.</p>
+    <ul>
+      <li>Together: draw three teams and pick one, instead of spinning ten times</li>
+      <li>Versus: each player gets a team with the same stars, plus one reroll</li>
+      <li>Filter by stars, clubs and nations; recent teams sit out</li>
+      <li>Real crests, works offline, installs to the home screen</li>
+    </ul>
+    <p class="hint">Try it: the phone works. Tap Spin, then pick a team.<br>
+    Or <a href="index.html?demo">open the demo full screen</a>.</p>
+  </section>
+
+  <div class="phone-wrap">
+    <div class="phone">
+      <span class="btn up"></span><span class="btn down"></span>
+      <div class="screen">
+        <div class="island"></div>
+        <div class="status">
+          <span>9:41</span>
+          <span class="icons" aria-hidden="true">
+            <!-- signal -->
+            <svg width="18" height="12" viewBox="0 0 18 12"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5.5" width="3" height="6.5" rx="1"/><rect x="10" y="3" width="3" height="9" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg>
+            <!-- wifi -->
+            <svg width="16" height="12" viewBox="0 0 16 12"><path d="M8 2.6c2.3 0 4.4.9 6 2.4l1.2-1.3A10.4 10.4 0 0 0 8 .8 10.4 10.4 0 0 0 .8 3.7L2 5c1.6-1.5 3.7-2.4 6-2.4Zm0 3.6c1.3 0 2.5.5 3.4 1.3l1.2-1.3A6.7 6.7 0 0 0 8 4.4c-1.8 0-3.4.7-4.6 1.8l1.2 1.3c.9-.8 2.1-1.3 3.4-1.3Zm0 3.6c.4 0 .8.2 1 .4L8 11.6 7 10.2c.2-.2.6-.4 1-.4Z"/></svg>
+            <!-- battery -->
+            <svg width="27" height="13" viewBox="0 0 27 13"><rect x="0.5" y="0.5" width="23" height="12" rx="3.5" fill="none" stroke="currentColor" opacity="0.4"/><rect x="2" y="2" width="20" height="9" rx="2"/><rect x="24.5" y="4.5" width="1.5" height="4" rx="0.75" opacity="0.4"/></svg>
+          </span>
+        </div>
+        <iframe src="index.html?demo" title="Kickoff app demo"></iframe>
+        <div class="home-bar"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    if (new URLSearchParams(location.search).has("embed")) document.body.classList.add("embed");
+
+    // Scale the phone to fit the window's height (never larger than real size).
+    function fit() {
+      const room = window.innerHeight - 48;
+      document.documentElement.style.setProperty("--scale", Math.min(1, room / 872).toFixed(3));
+    }
+    fit();
+    window.addEventListener("resize", fit);
+  </script>
+</body>
+</html>

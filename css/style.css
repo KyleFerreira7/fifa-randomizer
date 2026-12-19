@@ -45,6 +45,10 @@ body {
   min-height: 100dvh;
 }
 
+/* Demo (inside demo.html's phone frame): no desktop scrollbar, like a real phone. */
+.demo { scrollbar-width: none; }
+.demo::-webkit-scrollbar { display: none; }
+
 button { font: inherit; color: inherit; cursor: pointer; }
 button:disabled { cursor: default; }
 button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
