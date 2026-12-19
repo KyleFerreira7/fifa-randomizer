@@ -59,6 +59,10 @@ button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
   padding: calc(env(safe-area-inset-top) + 26px) var(--gutter) calc(env(safe-area-inset-bottom) + 10px);
 }
 
+/* Demo phone frame (demo.html): the iframe reports no home bar, but the frame draws one over
+   the bottom, so keep the Spin button clear of it. */
+.demo #app { padding-bottom: max(calc(env(safe-area-inset-bottom) + 10px), 30px); }
+
 /* ---------- Filters: one dark glass bar ---------- */
 .filters { display: flex; justify-content: center; flex: none; }
 .bar {

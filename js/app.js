@@ -403,16 +403,13 @@ const ICONS = {
   nations: `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8M12 3c2.5 2.6 3.6 5.6 3.6 9s-1.1 6.4-3.6 9c-2.5-2.6-3.6-5.6-3.6-9S9.5 5.6 12 3z"/></svg>`,
 };
 
-/** "4.5" → "4½" (shorter on the button). */
-const starLabel = (level) => String(level).replace(".5", "½");
-
 /** The filters: one glass bar. Stars turn white when on; Clubs / Nations turn blue. */
 function renderFilters() {
   const s = state.settings;
   document.getElementById("filters").innerHTML = `
     <div class="bar">
       ${STAR_LEVELS.map((level) => `
-        <button class="seg" aria-pressed="${s.stars.includes(level)}" aria-label="${level} stars" data-action="stars" data-level="${level}">${starLabel(level)}★</button>`).join("")}
+        <button class="seg" aria-pressed="${s.stars.includes(level)}" aria-label="${level} stars" data-action="stars" data-level="${level}">${level}★</button>`).join("")}
       <span class="divider" aria-hidden="true"></span>
       <button class="seg seg-icon" aria-pressed="${s.clubs}" aria-label="Clubs" data-action="kind" data-kind="clubs">${ICONS.clubs}</button>
       <button class="seg seg-icon" aria-pressed="${s.nations}" aria-label="Nations" data-action="kind" data-kind="nations">${ICONS.nations}</button>
