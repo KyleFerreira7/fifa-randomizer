@@ -313,6 +313,7 @@ function toggleKind(kind) {
   if (state.spinning) return;
   state.settings[kind] = !state.settings[kind];
   refilter();
+  toast(`${kind === "clubs" ? "Clubs" : "Nations"} ${state.settings[kind] ? "on" : "off"}`);
 }
 
 // ---------- Looking through the teams with a finger ----------
@@ -396,14 +397,26 @@ function stars(count) {
 
 // ---------- Drawing the screen ----------
 
+// Outline icons for the Clubs (shield) and Nations (globe) buttons.
+const ICONS = {
+  clubs: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 4.6-3.4 8-8 9-4.6-1-8-4.4-8-9V6z"/></svg>`,
+  nations: `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8M12 3c2.5 2.6 3.6 5.6 3.6 9s-1.1 6.4-3.6 9c-2.5-2.6-3.6-5.6-3.6-9S9.5 5.6 12 3z"/></svg>`,
+};
+
+/** "4.5" → "4½" (shorter on the button). */
+const starLabel = (level) => String(level).replace(".5", "½");
+
+/** The filters: one glass bar. Stars turn white when on; Clubs / Nations turn blue. */
 function renderFilters() {
   const s = state.settings;
   document.getElementById("filters").innerHTML = `
-    ${STAR_LEVELS.map((level) => `
-      <button class="chip" aria-pressed="${s.stars.includes(level)}" data-action="stars" data-level="${level}">${level}★</button>`).join("")}
-    <span class="divider" aria-hidden="true"></span>
-    <button class="chip chip-kind" aria-pressed="${s.clubs}" data-action="kind" data-kind="clubs">Clubs</button>
-    <button class="chip chip-kind" aria-pressed="${s.nations}" data-action="kind" data-kind="nations">Nations</button>`;
+    <div class="bar">
+      ${STAR_LEVELS.map((level) => `
+        <button class="seg" aria-pressed="${s.stars.includes(level)}" aria-label="${level} stars" data-action="stars" data-level="${level}">${starLabel(level)}★</button>`).join("")}
+      <span class="divider" aria-hidden="true"></span>
+      <button class="seg seg-icon" aria-pressed="${s.clubs}" aria-label="Clubs" data-action="kind" data-kind="clubs">${ICONS.clubs}</button>
+      <button class="seg seg-icon" aria-pressed="${s.nations}" aria-label="Nations" data-action="kind" data-kind="nations">${ICONS.nations}</button>
+    </div>`;
 }
 
 /** The text under the honeycomb: the team in focus, or how many teams are in the hat. */
@@ -422,15 +435,19 @@ function renderCaption() {
   const count = slots.size;
   el.dataset.tier = "";
   el.innerHTML = count
-    ? `<p class="cap-name">${count} team${count === 1 ? "" : "s"} in the hat</p><p class="cap-sub">Spin to pick one</p>`
+    ? `<p class="cap-name">${count} team${count === 1 ? "" : "s"} in the hat</p><p class="cap-sub">Tap the ball to spin</p>`
     : `<p class="cap-name">No teams in the hat</p><p class="cap-sub">Turn on a star level, Clubs or Nations</p>`;
 }
 
 function renderDock() {
   const button = document.getElementById("spin");
-  button.disabled = state.spinning || slots.size === 0;
-  button.textContent = state.spinning ? "Spinning…" : state.winner ? "Spin again" : "Spin";
+  button.disabled = slots.size === 0;
+  button.classList.toggle("spinning", state.spinning);
+  button.setAttribute("aria-label", state.spinning ? "Spinning" : state.winner ? "Spin again" : "Spin");
 }
+
+// The football on the Spin button (the same ball as the app icon, see tools/make_icons.py).
+const BALL = `<svg class="ball" viewBox="21 21 58 58" aria-hidden="true"><clipPath id="ball-clip"><circle cx="50" cy="50" r="29"/></clipPath><circle cx="50" cy="50" r="29" fill="#fff"/><g clip-path="url(#ball-clip)" fill="#111" stroke="#111" stroke-width="2" stroke-linejoin="round"><polygon points="50.0,40.1 59.4,47.0 55.8,58.0 44.2,58.0 40.6,47.0"/><polygon points="55.1,15.4 58.3,25.1 50.0,31.2 41.7,25.1 44.9,15.4"/><polygon points="84.5,44.2 76.2,50.2 67.9,44.2 71.1,34.4 81.3,34.4"/><polygon points="66.2,81.0 57.9,75.0 61.1,65.2 71.3,65.2 74.5,75.0"/><polygon points="25.5,75.0 28.7,65.2 38.9,65.2 42.1,75.0 33.8,81.0"/><polygon points="18.7,34.4 28.9,34.4 32.1,44.2 23.8,50.2 15.5,44.2"/><path d="M50 40.1V31.1L64 30.8 68.8 24.2M67.9 44.2L64 30.8M59.4 47L67.9 44.2 72.6 57.3 80.3 59.9M61.1 65.2L72.6 57.3M55.8 58L61.1 65.2 50 73.8V81.9M38.9 65.2L50 73.8M44.2 58L38.9 65.2 27.4 57.3 19.7 59.9M32.1 44.2L27.4 57.3M40.6 47L32.1 44.2 36 30.8 31.2 24.2M50 31.1L36 30.8" fill="none"/></g></svg>`;
 
 /** Build the screen once; after that only the parts that change are redrawn. */
 function render() {
@@ -444,7 +461,7 @@ function render() {
     </div>
     <div class="caption" id="caption" aria-live="polite"></div>
     <div class="dock">
-      <button class="pill pill-primary spin" id="spin" data-action="spin">Spin</button>
+      <button class="kick" id="spin" data-action="spin" aria-label="Spin">${BALL}</button>
     </div>`;
   renderFilters();
   buildSlots();
