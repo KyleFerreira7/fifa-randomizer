@@ -1,4 +1,4 @@
-"""Draw the app icon (a "VS" in football pattern inside a green ring, on black) as PNG files.
+"""Draw the app icon (a "VS" in football pattern with a green outline, on black) as PNG files.
 
 These are the icons your phone shows on the home screen. The script writes the
 design as an SVG file (img/icons/icon.svg, the "master"), then uses two tools
@@ -9,10 +9,12 @@ Run it from the project folder after changing the colours or shapes:
     python3 tools/make_icons.py
 
 Output: img/icons/icon.svg, icon-180.png (iPhone), icon-192.png and icon-512.png.
-The ring stays inside the middle 80%, so phones that crop icons never cut it off.
+The letters stay inside the middle 80%, so phones that crop icons never cut them off.
 
 History: the first icon (2026-12-19) was a football inside a blue ring. Replaced
 2026-12-20 by this VS design when the app's accent changed from blue to green.
+The first VS had a green ring around it; later that day the ring became a green
+outline around the letters instead, and the letters grew to fill the space.
 """
 
 import math
@@ -24,19 +26,18 @@ from pathlib import Path
 OUT = Path(__file__).resolve().parent.parent / "img" / "icons"
 
 BACKGROUND = "#000000"  # --bg in css/style.css
-RING = "#14f27a"        # --green
-WHITE = "#ffffff"       # the football's white panels, and the outline of the letters
+OUTLINE = "#14f27a"     # --green, the outline around the letters
+WHITE = "#ffffff"       # the football's white panels
 PATCH = "#111111"       # the black panels and the seams between panels
 SIZES = [180, 192, 512]
 
 # Everything is measured on a 100 x 100 square.
-CENTRE = 50
-RING_R = 38
+OUTLINE_W = 5           # stroke width; half of it shows outside the letters
 HEX = 4.6               # size of one football panel (centre to corner)
 
 # The letters. Quick Look draws them with the Mac's own fonts.
-LETTERS = ('x="49" y="64.5" text-anchor="middle" font-family="Avenir Next, Helvetica Neue, Arial" '
-           'font-weight="800" font-style="italic" font-size="46" letter-spacing="-1"')
+LETTERS = ('x="47.5" y="68" text-anchor="middle" font-family="Avenir Next, Helvetica Neue, Arial" '
+           'font-weight="800" font-style="italic" font-size="56" letter-spacing="-1"')
 
 
 def hexagon(cx, cy, r):
@@ -65,12 +66,11 @@ def football_pattern():
 def svg():
     return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="512" height="512">'
             f'<rect width="100" height="100" fill="{BACKGROUND}"/>'
-            f'<circle cx="{CENTRE}" cy="{CENTRE}" r="{RING_R}" fill="none" stroke="{RING}" stroke-width="5"/>'
+            # The green outline goes first: a thick stroke whose inner half the pattern covers.
+            f'<text {LETTERS} fill="{OUTLINE}" stroke="{OUTLINE}" stroke-width="{OUTLINE_W}" stroke-linejoin="round">VS</text>'
             f'<clipPath id="vs"><text {LETTERS}>VS</text></clipPath>'
             # Seam colour first, then the panels on top, all cut to the shape of the letters.
             f'<g clip-path="url(#vs)"><rect width="100" height="100" fill="{PATCH}"/>{football_pattern()}</g>'
-            # A thin white outline so the black panels don't melt into the background.
-            f'<text {LETTERS} fill="none" stroke="{WHITE}" stroke-width="1.2" stroke-linejoin="round">VS</text>'
             f'</svg>')
 
 
