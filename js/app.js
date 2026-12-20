@@ -453,7 +453,7 @@ function render() {
     <div class="stage" id="stage" aria-hidden="true">
       ${TEAMS.map((team) => `
         <div class="bubble${team.light ? " light" : ""}" data-id="${team.id}" style="--tint:${tint(team)}">
-          <img src="img/crests/${team.id}.png" alt="" draggable="false" onerror="this.style.visibility='hidden'">
+          <img src="img/crests/${team.id}.png" alt="" draggable="false" onload="fitCrest(this)" onerror="this.style.visibility='hidden'">
         </div>`).join("")}
     </div>
     <div class="caption" id="caption" aria-live="polite"></div>
@@ -471,6 +471,36 @@ function render() {
   renderCaption();
   renderDock();
   setupTouch();
+}
+
+/**
+  Size a crest so all of it sits inside its round bubble, as big as it can, whatever its
+  shape. (The crest pictures are trimmed to their edges, so the picture's centre is the
+  crest's centre.) It finds the crest's furthest solid pixel from the centre and scales
+  that point to just inside the circle; never more than 78% wide or tall, so tall crests
+  like Spurs don't touch the top and bottom.
+*/
+function fitCrest(img) {
+  const w = img.naturalWidth, h = img.naturalHeight;
+  if (!w || !h) return;
+  let far = Math.hypot(w, h) / 2;   // if the pixels can't be read: assume the corners are solid
+  try {
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const pen = canvas.getContext("2d", { willReadFrequently: true });
+    pen.drawImage(img, 0, 0);
+    const alpha = pen.getImageData(0, 0, w, h).data;
+    far = 0;
+    for (let y = 0; y < h; y += 2) {
+      for (let x = 0; x < w; x += 2) {
+        if (alpha[(y * w + x) * 4 + 3] > 40) far = Math.max(far, Math.hypot(x + 0.5 - w / 2, y + 0.5 - h / 2));
+      }
+    }
+  } catch (error) { /* keep the safe guess */ }
+  const scale = Math.min(0.41 / (far || 1), 0.78 / Math.max(w, h));   // share of the bubble per pixel
+  img.style.width = `${w * scale * 100}%`;
+  img.style.height = `${h * scale * 100}%`;
 }
 
 /** A burst of confetti in the team's colours (see .confetti in style.css). */
