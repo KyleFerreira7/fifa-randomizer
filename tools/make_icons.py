@@ -1,4 +1,4 @@
-"""Draw the app icon (a black "VS" with a green outline, on a football pattern) as PNG files.
+"""Draw the app icon (a green "VS" on black) as PNG files.
 
 These are the icons your phone shows on the home screen. The script writes the
 design as an SVG file (img/icons/icon.svg, the "master"), then uses two tools
@@ -11,14 +11,13 @@ Run it from the project folder after changing the colours or shapes:
 Output: img/icons/icon.svg, icon-180.png (iPhone), icon-192.png and icon-512.png.
 The letters stay inside the middle 80%, so phones that crop icons never cut them off.
 
-History: the first icon (2026-12-19) was a football inside a blue ring. Replaced
-2026-12-20 by this VS design when the app's accent changed from blue to green.
-The first VS had a green ring around it; later that day the ring became a green
-outline around the letters instead, and the letters grew to fill the space.
-Then it was flipped: black letters on a football-pattern background.
+History: the first icon (2026-12-19) was a football inside a blue ring. On
+2026-12-20 the app's accent changed from blue to green and the icon became a VS.
+Tried that day and dropped: a football pattern inside the letters (first with a
+green ring, then a green outline), then black letters on a football-pattern
+background. Settled on this plain green VS.
 """
 
-import math
 import shutil
 import subprocess
 import tempfile
@@ -26,51 +25,20 @@ from pathlib import Path
 
 OUT = Path(__file__).resolve().parent.parent / "img" / "icons"
 
-BACKGROUND = "#000000"  # --bg in css/style.css; the colour of the letters
-OUTLINE = "#14f27a"     # --green, the outline around the letters
-WHITE = "#ffffff"       # the football's white panels
-PATCH = "#111111"       # the black panels and the seams between panels
+BACKGROUND = "#000000"  # --bg in css/style.css
+GREEN = "#14f27a"       # --green, the letters
 SIZES = [180, 192, 512]
 
 # Everything is measured on a 100 x 100 square.
-OUTLINE_W = 5           # stroke width; half of it shows outside the letters
-HEX = 4.6               # size of one football panel (centre to corner)
-
 # The letters. Quick Look draws them with the Mac's own fonts.
-LETTERS = ('x="47.5" y="68" text-anchor="middle" font-family="Avenir Next, Helvetica Neue, Arial" '
-           'font-weight="800" font-style="italic" font-size="56" letter-spacing="-1"')
-
-
-def hexagon(cx, cy, r):
-    """The 6 corners of a pointy-topped hexagon, as SVG "x,y" pairs."""
-    return " ".join(f"{cx + r * math.cos(math.radians(60 * k - 90)):.2f},"
-                    f"{cy + r * math.sin(math.radians(60 * k - 90)):.2f}" for k in range(6))
-
-
-def football_pattern():
-    """
-    A flat football pattern: a honeycomb of panels where every third panel is black
-    (each white panel touches three black ones, like on a real ball), with dark seams.
-    """
-    panels = []
-    width = math.sqrt(3) * HEX
-    for row in range(-2, 34):
-        for col in range(-2, 34):
-            q = col - row // 2                      # honeycomb coordinates
-            x = width * (col + 0.5 * (row % 2))
-            y = 1.5 * HEX * row
-            black = (q - row) % 3 == 0
-            panels.append(f'<polygon points="{hexagon(x, y, HEX - 0.35)}" fill="{PATCH if black else WHITE}"/>')
-    return "".join(panels)
+LETTERS = ('x="47.5" y="70" text-anchor="middle" font-family="Avenir Next, Helvetica Neue, Arial" '
+           'font-weight="800" font-style="italic" font-size="58" letter-spacing="-1"')
 
 
 def svg():
     return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="512" height="512">'
-            # The whole square is the football: seam colour first, then the panels on top.
-            f'<rect width="100" height="100" fill="{PATCH}"/>{football_pattern()}'
-            # The green outline: a thick stroke, whose inner half the black letters then cover.
-            f'<text {LETTERS} fill="{OUTLINE}" stroke="{OUTLINE}" stroke-width="{OUTLINE_W}" stroke-linejoin="round">VS</text>'
-            f'<text {LETTERS} fill="{BACKGROUND}">VS</text>'
+            f'<rect width="100" height="100" fill="{BACKGROUND}"/>'
+            f'<text {LETTERS} fill="{GREEN}">VS</text>'
             f'</svg>')
 
 
