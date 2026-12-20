@@ -1,4 +1,4 @@
-"""Draw the app icon (a "VS" in football pattern with a green outline, on black) as PNG files.
+"""Draw the app icon (a black "VS" with a green outline, on a football pattern) as PNG files.
 
 These are the icons your phone shows on the home screen. The script writes the
 design as an SVG file (img/icons/icon.svg, the "master"), then uses two tools
@@ -15,6 +15,7 @@ History: the first icon (2026-12-19) was a football inside a blue ring. Replaced
 2026-12-20 by this VS design when the app's accent changed from blue to green.
 The first VS had a green ring around it; later that day the ring became a green
 outline around the letters instead, and the letters grew to fill the space.
+Then it was flipped: black letters on a football-pattern background.
 """
 
 import math
@@ -25,7 +26,7 @@ from pathlib import Path
 
 OUT = Path(__file__).resolve().parent.parent / "img" / "icons"
 
-BACKGROUND = "#000000"  # --bg in css/style.css
+BACKGROUND = "#000000"  # --bg in css/style.css; the colour of the letters
 OUTLINE = "#14f27a"     # --green, the outline around the letters
 WHITE = "#ffffff"       # the football's white panels
 PATCH = "#111111"       # the black panels and the seams between panels
@@ -65,12 +66,11 @@ def football_pattern():
 
 def svg():
     return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="512" height="512">'
-            f'<rect width="100" height="100" fill="{BACKGROUND}"/>'
-            # The green outline goes first: a thick stroke whose inner half the pattern covers.
+            # The whole square is the football: seam colour first, then the panels on top.
+            f'<rect width="100" height="100" fill="{PATCH}"/>{football_pattern()}'
+            # The green outline: a thick stroke, whose inner half the black letters then cover.
             f'<text {LETTERS} fill="{OUTLINE}" stroke="{OUTLINE}" stroke-width="{OUTLINE_W}" stroke-linejoin="round">VS</text>'
-            f'<clipPath id="vs"><text {LETTERS}>VS</text></clipPath>'
-            # Seam colour first, then the panels on top, all cut to the shape of the letters.
-            f'<g clip-path="url(#vs)"><rect width="100" height="100" fill="{PATCH}"/>{football_pattern()}</g>'
+            f'<text {LETTERS} fill="{BACKGROUND}">VS</text>'
             f'</svg>')
 
 
