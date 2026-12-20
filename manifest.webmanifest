@@ -1,7 +1,7 @@
 {
-  "name": "Kickoff",
-  "short_name": "Kickoff",
-  "description": "A FIFA team randomizer for couch co-op: good teams only, still a mixed bag.",
+  "name": "Versus",
+  "short_name": "Versus",
+  "description": "A FIFA team randomizer for one-on-one couch games: good teams only, still a mixed bag.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

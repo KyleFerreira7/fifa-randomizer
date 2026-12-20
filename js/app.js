@@ -1,5 +1,5 @@
 /*
-  KICKOFF: the FIFA team randomizer.
+  VERSUS: the FIFA team randomizer (called Kickoff until 2026-12-20).
 
   One screen: every team in the hat sits in a honeycomb of round crests, like the Apple
   Watch app grid (biggest in the middle, smaller towards the edges). Spin sends a
@@ -22,7 +22,7 @@
 // ---------- Settings and saved data ----------
 
 const DEMO = new URLSearchParams(location.search).has("demo");
-const STORE_KEY = DEMO ? "kickoff-demo" : "kickoff-v1";
+const STORE_KEY = DEMO ? "versus-demo" : "versus-v1"; // new web address 2026-12-20, so saved settings start fresh anyway
 const store = DEMO ? sessionStorage : localStorage;
 if (DEMO) document.documentElement.classList.add("demo"); // hides the desktop scrollbar (style.css)
 
