@@ -1,4 +1,4 @@
-"""Draw the app icon (a football inside a blue ring, on black) as PNG files.
+"""Draw the app icon (a "VS" in football pattern inside a green ring, on black) as PNG files.
 
 These are the icons your phone shows on the home screen. The script writes the
 design as an SVG file (img/icons/icon.svg, the "master"), then uses two tools
@@ -10,6 +10,9 @@ Run it from the project folder after changing the colours or shapes:
 
 Output: img/icons/icon.svg, icon-180.png (iPhone), icon-192.png and icon-512.png.
 The ring stays inside the middle 80%, so phones that crop icons never cut it off.
+
+History: the first icon (2026-12-19) was a football inside a blue ring. Replaced
+2026-12-20 by this VS design when the app's accent changed from blue to green.
 """
 
 import math
@@ -21,56 +24,54 @@ from pathlib import Path
 OUT = Path(__file__).resolve().parent.parent / "img" / "icons"
 
 BACKGROUND = "#000000"  # --bg in css/style.css
-RING = "#0070d1"        # --blue
-BALL = "#ffffff"
-PATCH = "#111111"       # the ball's black patches and seams
+RING = "#14f27a"        # --green
+WHITE = "#ffffff"       # the football's white panels, and the outline of the letters
+PATCH = "#111111"       # the black panels and the seams between panels
 SIZES = [180, 192, 512]
 
 # Everything is measured on a 100 x 100 square.
 CENTRE = 50
-BALL_R = 29
-RING_R = 37
+RING_R = 38
+HEX = 4.6               # size of one football panel (centre to corner)
+
+# The letters. Quick Look draws them with the Mac's own fonts.
+LETTERS = ('x="49" y="64.5" text-anchor="middle" font-family="Avenir Next, Helvetica Neue, Arial" '
+           'font-weight="800" font-style="italic" font-size="46" letter-spacing="-1"')
 
 
-def pentagon(cx, cy, r, turn=-90):
-    """The 5 corners of a pentagon, as SVG "x,y" pairs. `turn` points the first corner."""
-    return " ".join(f"{cx + r * math.cos(math.radians(turn + 72 * k)):.1f},"
-                    f"{cy + r * math.sin(math.radians(turn + 72 * k)):.1f}" for k in range(5))
+def hexagon(cx, cy, r):
+    """The 6 corners of a pointy-topped hexagon, as SVG "x,y" pairs."""
+    return " ".join(f"{cx + r * math.cos(math.radians(60 * k - 90)):.2f},"
+                    f"{cy + r * math.sin(math.radians(60 * k - 90)):.2f}" for k in range(6))
 
 
-def at(r, degrees):
-    """The point `r` away from the centre, in direction `degrees` (0 = right, -90 = up)."""
-    return (CENTRE + r * math.cos(math.radians(degrees)), CENTRE + r * math.sin(math.radians(degrees)))
-
-
-def line(a, b):
-    return f'<line x1="{a[0]:.1f}" y1="{a[1]:.1f}" x2="{b[0]:.1f}" y2="{b[1]:.1f}"/>'
-
-
-def football():
-    """A classic football: one pentagon in the middle, five around the edge, seams between."""
-    R = BALL_R
-    parts = [f'<polygon points="{pentagon(CENTRE, CENTRE, R * 0.34)}"/>']
-    for k in range(5):
-        a = -90 + 72 * k          # towards a corner of the middle pentagon
-        b = a + 36                # halfway to the next corner
-        edge = at(R * 0.95, a)
-        parts.append(f'<polygon points="{pentagon(edge[0], edge[1], R * 0.3, a + 36)}"/>')
-        parts.append(line(at(R * 0.34, a), at(R * 0.65, a)))   # middle pentagon → seam
-        parts.append(line(at(R * 0.65, a), at(R * 0.82, b)))   # seams around the hexagons
-        parts.append(line(at(R * 0.65, a + 72), at(R * 0.82, b)))
-        parts.append(line(at(R * 0.82, b), at(R * 1.1, b)))    # out to the edge
-    return (f'<clipPath id="ball"><circle cx="{CENTRE}" cy="{CENTRE}" r="{R}"/></clipPath>'
-            f'<circle cx="{CENTRE}" cy="{CENTRE}" r="{R}" fill="{BALL}"/>'
-            f'<g clip-path="url(#ball)" fill="{PATCH}" stroke="{PATCH}" stroke-width="{R * 0.07:.1f}" '
-            f'stroke-linejoin="round">{"".join(parts)}</g>')
+def football_pattern():
+    """
+    A flat football pattern: a honeycomb of panels where every third panel is black
+    (each white panel touches three black ones, like on a real ball), with dark seams.
+    """
+    panels = []
+    width = math.sqrt(3) * HEX
+    for row in range(-2, 34):
+        for col in range(-2, 34):
+            q = col - row // 2                      # honeycomb coordinates
+            x = width * (col + 0.5 * (row % 2))
+            y = 1.5 * HEX * row
+            black = (q - row) % 3 == 0
+            panels.append(f'<polygon points="{hexagon(x, y, HEX - 0.35)}" fill="{PATCH if black else WHITE}"/>')
+    return "".join(panels)
 
 
 def svg():
     return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="512" height="512">'
             f'<rect width="100" height="100" fill="{BACKGROUND}"/>'
-            f'<circle cx="{CENTRE}" cy="{CENTRE}" r="{RING_R}" fill="none" stroke="{RING}" stroke-width="4"/>'
-            f'{football()}</svg>')
+            f'<circle cx="{CENTRE}" cy="{CENTRE}" r="{RING_R}" fill="none" stroke="{RING}" stroke-width="5"/>'
+            f'<clipPath id="vs"><text {LETTERS}>VS</text></clipPath>'
+            # Seam colour first, then the panels on top, all cut to the shape of the letters.
+            f'<g clip-path="url(#vs)"><rect width="100" height="100" fill="{PATCH}"/>{football_pattern()}</g>'
+            # A thin white outline so the black panels don't melt into the background.
+            f'<text {LETTERS} fill="none" stroke="{WHITE}" stroke-width="1.2" stroke-linejoin="round">VS</text>'
+            f'</svg>')
 
 
 def main():

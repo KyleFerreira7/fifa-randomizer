@@ -403,7 +403,7 @@ const ICONS = {
   nations: `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8M12 3c2.5 2.6 3.6 5.6 3.6 9s-1.1 6.4-3.6 9c-2.5-2.6-3.6-5.6-3.6-9S9.5 5.6 12 3z"/></svg>`,
 };
 
-/** The filters: one glass bar. Stars turn white when on; Clubs / Nations turn blue. */
+/** The filters: one glass bar. Stars turn white when on; Clubs / Nations turn green. */
 function renderFilters() {
   const s = state.settings;
   document.getElementById("filters").innerHTML = `
@@ -452,7 +452,7 @@ function render() {
     <div class="filters" id="filters"></div>
     <div class="stage" id="stage" aria-hidden="true">
       ${TEAMS.map((team) => `
-        <div class="bubble${team.light ? " light" : ""}${team.stars === 5 ? " gold" : ""}" data-id="${team.id}" style="--tint:${tint(team)}">
+        <div class="bubble${team.light ? " light" : ""}" data-id="${team.id}" style="--tint:${tint(team)}">
           <img src="img/crests/${team.id}.png" alt="" draggable="false" onerror="this.style.visibility='hidden'">
         </div>`).join("")}
     </div>
